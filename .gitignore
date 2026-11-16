@@ -28,3 +28,8 @@ simulador/venv/
 /tmp/
 *.log
 !ensaios/*.log
+
+# rascunho da proposta com campos [preencher] e modelo em branco; a versão entregue é docs/propostagf.pdf
+docs/Proposta_M0.pdf
+docs/Proposta_M0.docx
+docs/Projeto_SE2_Modelo_Proposta_M0.docx

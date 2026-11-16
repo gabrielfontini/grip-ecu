@@ -15,7 +15,7 @@ jitter, pilhas e uso de CPU medidos na placa.
 | `modelo/` | diagramas SysML/UML |
 | `analise/` | tarefas, RTA, dimensionamento de filas e memória |
 | `ensaios/` | logs `candump`, CSV da planta, capturas do analisador lógico |
-| `docs/` | rastreabilidade R1–R11, propostas e relatórios |
+| `docs/` | rastreabilidade R1–R11, proposta M0 (`propostagf.pdf`), M1 (`M1_Modelagem_e_Analise.pdf`) e relatórios |
 | `tests/` | testes de host (controlador, J1939, protocolo HIL) |
 | `tools/` | scripts do PC: subir o C3CAN e conferir o teste de fumaça |
 
