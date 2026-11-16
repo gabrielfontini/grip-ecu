@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 490" width="1120" height="490" font-family="DejaVu Sans, Arial, Helvetica, sans-serif"><title>stm tSafety</title><defs>
+<marker id="arr" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+<marker id="open" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10" fill="none" stroke="#334155" stroke-width="1.3"/></marker>
+<marker id="tri" viewBox="0 0 12 12" refX="11.5" refY="6" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0,0 L12,6 L0,12 z" fill="#fff" stroke="#334155" stroke-width="1.1"/></marker>
+<marker id="dia" viewBox="0 0 16 10" refX="1" refY="5" markerWidth="14" markerHeight="9" orient="auto-start-reverse"><path d="M1,5 L8,1 L15,5 L8,9 z" fill="#334155"/></marker>
+</defs><rect width="100%" height="100%" fill="#ffffff"/><rect x="4.0" y="4.0" width="1112.0" height="482.0" rx="0" fill="none" stroke="#334155" stroke-width="1.4"/>
+<path d="M4.0,24.0 L92.6,24.0 L102.6,14.0 L102.6,4.0" fill="none" stroke="#334155" stroke-width="1.2"/>
+<text x="10.0" y="18.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">stm tSafety</text>
+<rect x="16.0" y="34.0" width="1088.0" height="444.0" rx="12" fill="#fbfcfe" stroke="#334155" stroke-width="1.2"/>
+<text x="560.0" y="52.0" font-size="10.5" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Operando — ativada por xTaskNotifyWait(B1 | CAN_ERROR) ou timeout de 20 ms; cada ativação avalia as três regiões  (D = 5 ms, RT4)</text>
+<line x1="16.0" y1="62.0" x2="1104.0" y2="62.0" stroke="#334155" stroke-width="0.8"/>
+<line x1="16.0" y1="188.0" x2="1104.0" y2="188.0" stroke="#334155" stroke-width="1.2" stroke-dasharray="8,5"/>
+<line x1="16.0" y1="318.0" x2="1104.0" y2="318.0" stroke="#334155" stroke-width="1.2" stroke-dasharray="8,5"/>
+<text x="26.0" y="80.0" font-size="10" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Inibição manual (B1)</text>
+<circle cx="110" cy="130" r="6" fill="#1f2933"/>
+<line x1="116.0" y1="130.0" x2="158.0" y2="130.0" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="160.0" y="100.0" width="210.0" height="62.0" rx="10" fill="#eef4fb" stroke="#334155" stroke-width="1.2"/>
+<text x="265.0" y="115.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Liberado</text>
+<line x1="160.0" y1="122.0" x2="370.0" y2="122.0" stroke="#334155" stroke-width="0.8"/>
+<text x="166.0" y="135.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">MANUAL_INHIBIT = 0</text>
+<rect x="640.0" y="100.0" width="230.0" height="62.0" rx="10" fill="#fdecea" stroke="#334155" stroke-width="1.2"/>
+<text x="755.0" y="115.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Inibido</text>
+<line x1="640.0" y1="122.0" x2="870.0" y2="122.0" stroke="#334155" stroke-width="0.8"/>
+<text x="646.0" y="135.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">MANUAL_INHIBIT = 1</text>
+<text x="646.0" y="146.9" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">→ controle força 0 %</text>
+<line x1="370.0" y1="116.0" x2="640.0" y2="116.0" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="376.7" y="101.0" width="256.6" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="505.0" y="110.0" font-size="9" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">B1 [Δt ≥ 100 ms] / set bit; mede latência (0x82)</text>
+<line x1="640.0" y1="150.0" x2="370.0" y2="150.0" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="428.9" y="157.0" width="152.2" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="505.0" y="166.0" font-size="9" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">B1 [Δt ≥ 100 ms] / clear bit</text>
+<path d="M890.0,96.0 L1080.0,96.0 L1090.0,106.0 L1090.0,148.0 L890.0,148.0 L890.0,96.0" fill="#fffbe6" stroke="#334155" stroke-width="1"/>
+<path d="M1080.0,96.0 L1080.0,106.0 L1090.0,106.0" fill="none" stroke="#334155" stroke-width="1"/>
+<text x="896.0" y="110.0" font-size="9" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">B1 com Δt &lt; 100 ms:</text>
+<text x="896.0" y="121.2" font-size="9" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">ignorado (bounce); o debounce</text>
+<text x="896.0" y="132.5" font-size="9" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">é na tarefa, não na ISR</text>
+<text x="26.0" y="206.0" font-size="10" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Dados de roda (HRW / EBC2)</text>
+<rect x="160.0" y="226.0" width="210.0" height="62.0" rx="10" fill="#eef4fb" stroke="#334155" stroke-width="1.2"/>
+<text x="265.0" y="241.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Válidos</text>
+<line x1="160.0" y1="248.0" x2="370.0" y2="248.0" stroke="#334155" stroke-width="0.8"/>
+<text x="166.0" y="261.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">SENSOR_STALE = 0</text>
+<rect x="640.0" y="226.0" width="230.0" height="62.0" rx="10" fill="#fdecea" stroke="#334155" stroke-width="1.2"/>
+<text x="755.0" y="241.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Vencidos</text>
+<line x1="640.0" y1="248.0" x2="870.0" y2="248.0" stroke="#334155" stroke-width="0.8"/>
+<text x="646.0" y="261.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">SENSOR_STALE = 1</text>
+<text x="646.0" y="272.9" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">→ controle força 0 %</text>
+<line x1="370.0" y1="242.0" x2="640.0" y2="242.0" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="392.4" y="227.0" width="225.2" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="505.0" y="236.0" font-size="9" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">[idade da roda &gt; 50 ms] / set SENSOR_STALE</text>
+<line x1="640.0" y1="276.0" x2="370.0" y2="276.0" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="408.0" y="283.0" width="193.9" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="505.0" y="292.0" font-size="9" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">[quadro novo, idade ≤ 50 ms] / clear</text>
+<circle cx="930" cy="257" r="6" fill="#1f2933"/>
+<line x1="924.0" y1="257.0" x2="872.0" y2="257.0" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+<text x="940.0" y="280.0" font-size="9" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">boot: sem dados</text>
+<text x="26.0" y="336.0" font-size="10" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Barramento CAN (CanDriver_ServiceBusOff)</text>
+<circle cx="46" cy="386" r="6" fill="#1f2933"/>
+<line x1="52.0" y1="386.0" x2="78.0" y2="386.0" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="80.0" y="356.0" width="200.0" height="60.0" rx="10" fill="#eef4fb" stroke="#334155" stroke-width="1.2"/>
+<text x="180.0" y="371.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">ErrorActive</text>
+<line x1="80.0" y1="378.0" x2="280.0" y2="378.0" stroke="#334155" stroke-width="0.8"/>
+<text x="86.0" y="391.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">CAN_BUS_OFF = 0</text>
+<rect x="440.0" y="352.0" width="210.0" height="72.0" rx="10" fill="#fdecea" stroke="#334155" stroke-width="1.2"/>
+<text x="545.0" y="367.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">BusOff</text>
+<line x1="440.0" y1="374.0" x2="650.0" y2="374.0" stroke="#334155" stroke-width="0.8"/>
+<text x="446.0" y="387.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">FDCAN fora do barramento</text>
+<text x="446.0" y="398.9" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">CCCR.INIT = 1 · torque 0 %</text>
+<rect x="820.0" y="356.0" width="230.0" height="60.0" rx="10" fill="#eef4fb" stroke="#334155" stroke-width="1.2"/>
+<text x="935.0" y="371.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Religando</text>
+<line x1="820.0" y1="378.0" x2="1050.0" y2="378.0" stroke="#334155" stroke-width="0.8"/>
+<text x="826.0" y="391.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">128 × 11 bits recessivos</text>
+<line x1="280.0" y1="380.0" x2="440.0" y2="380.0" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="297.0" y="359.0" width="126.1" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="360.0" y="368.0" font-size="9" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">FDCAN1_IT1 [PSR.BO = 1]</text>
+<rect x="273.5" y="387.0" width="173.0" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="360.0" y="396.0" font-size="9" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">/ ISR: set CAN_BUS_OFF, notifica</text>
+<line x1="650.0" y1="380.0" x2="820.0" y2="380.0" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="672.0" y="359.0" width="126.1" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="735.0" y="368.0" font-size="9" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">[t − t_busoff ≥ 100 ms]</text>
+<rect x="690.2" y="387.0" width="89.5" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="735.0" y="396.0" font-size="9" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">/ CCCR.INIT := 0</text>
+<path d="M935.0,416.0 L935.0,456.0 L180.0,456.0 L180.0,416.0" fill="none" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="411.5" y="443.0" width="293.1" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="558.0" y="452.0" font-size="9" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">[PSR.BO = 0] / clear CAN_BUS_OFF ; bus_off_recoveries++</text></svg>

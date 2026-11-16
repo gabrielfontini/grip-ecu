@@ -1,0 +1,166 @@
+# ECU de controle de tração — NUCLEO-G431RB + FreeRTOS
+
+Firmware de uma ECU de controle de tração em uma NUCLEO-G431RB com
+FreeRTOS/CMSIS-RTOS v2. A planta virtual (Python) roda no PC, publica as
+velocidades das rodas e do motor por CAN/J1939 através do adaptador **C3CAN**
+(ESP32-C3, SLCAN/SocketCAN) e recebe da ECU o limite de torque TSC1. Um canal
+HIL de supervisão pela VCP do ST-LINK (LPUART1) traz diagnóstico, WCET,
+jitter, pilhas e uso de CPU medidos na placa.
+
+| Pasta | Conteúdo |
+|---|---|
+| `firmware/traction_ecu/` | projeto STM32CubeIDE completo da ECU (inclui o `.ioc`) |
+| `firmware/can_smoke_test/` | cópia do projeto que só testa o hardware CAN (heartbeat a cada 5 s + eco) |
+| `planta/` | planta virtual Python, painel web, protocolo HIL e parâmetros com fontes |
+| `modelo/` | diagramas SysML/UML |
+| `analise/` | tarefas, RTA, dimensionamento de filas e memória |
+| `ensaios/` | logs `candump`, CSV da planta, capturas do analisador lógico |
+| `docs/` | rastreabilidade R1–R11, propostas e relatórios |
+| `tests/` | testes de host (controlador, J1939, protocolo HIL) |
+| `tools/` | scripts do PC: subir o C3CAN e conferir o teste de fumaça |
+
+`simulador/` é o painel React antigo, substituído por `planta/` (ver
+`simulador/README.md`).
+
+## Hardware e pinagem
+
+| Função | Pino NUCLEO | Observação |
+|---|---:|---|
+| FDCAN1 RX | PA11 (CN10-14) | saída RX/CRX do transceiver |
+| FDCAN1 TX | PA12 (CN10-12) | entrada TX/CTX do transceiver |
+| VCP RX/TX | PA2/PA3 | LPUART1 ligada ao ST-LINK VCP |
+| Botão B1 | PC13 | evento esporádico real (EXTI → notificação) |
+| LED LD2 | PA5 | normal / intervenção / falha |
+| TRACE_ISR | PB10 | duração da ISR FDCAN |
+| TRACE_CTRL | PB5 | duração da tarefa de controle |
+| TRACE_E2E | PA8 | chegada HRW/EBC2 na ISR → fim do controle |
+
+### Ligação com o C3CAN
+
+```text
+ NUCLEO-G431RB          transceiver 3,3 V            par trançado            C3CAN (ESP32-C3)
+ PA12 FDCAN1_TX ──────► TXD/CTX                                                MCP2551
+ PA11 FDCAN1_RX ◄────── RXD/CRX     CANH ───────────────────────────── CANH
+ 3V3 ────────────────── VCC         CANL ───────────────────────────── CANL     USB ─► PC
+ GND ─────────────────── GND ────── GND ────────────────────────────── GND
+                         120 Ω entre CANH-CANL               120 Ω entre CANH-CANL
+```
+
+- O MCU **não** pode ir direto ao barramento: use um transceiver alimentado em
+  3,3 V (SN65HVD230, TJA1051T/3, MCP2562 com VIO = 3,3 V…).
+- Terminação de 120 Ω nas **duas** pontas. Com tudo desligado, CANH–CANL deve
+  medir ≈ 60 Ω. Muitos módulos SN65HVD230 já trazem o resistor; o C3CAN tem
+  terminação selecionável.
+- GND comum entre a NUCLEO, o transceiver e o C3CAN.
+- Bitrate 500 kbit/s nos dois lados (`-s6` no C3CAN).
+- O C3CAN e a VCP da NUCLEO aparecem ambos como `/dev/ttyACM*`; use os nomes
+  estáveis de `/dev/serial/by-id/` (`*Espressif*` = C3CAN,
+  `*STMicroelectronics*` = NUCLEO).
+
+## Passo 1 — validar o circuito CAN (teste de fumaça)
+
+```bash
+make smoke-test flash-smoke          # ou importe firmware/can_smoke_test no CubeIDE
+./tools/c3can_up.sh                  # cria can0 a 500 kbit/s a partir do C3CAN
+candump -tz can0                     # em outro terminal: deve aparecer a cada 5 s
+#   can0  123       [8]  00 00 00 01 00 05 CA FE
+#   can0  18FF5021  [8]  00 00 00 01 00 05 CA FE
+cansend can0 321#DEADBEEF            # a NUCLEO devolve 322#DEADBEEF
+python3 tools/can_smoke_check.py     # faz tudo isso sozinho e diz OK/FALHA
+```
+
+A VCP da NUCLEO (115200 8N1, ex.: `picocom -b 115200 /dev/serial/by-id/usb-STM*`)
+mostra cada envio com **ACK ok** ou **SEM ACK**, os contadores TEC/REC, o
+último código de erro (ACK, STUFF, FORM, BIT0/1, CRC) e uma dica quando
+ninguém confirma o frame. B1 envia um heartbeat na hora. Detalhes em
+`firmware/can_smoke_test/README.md`.
+
+## Passo 2 — ECU de controle de tração + planta
+
+```bash
+make firmware flash                  # grava firmware/traction_ecu
+./tools/c3can_up.sh
+cd planta
+python3 run_dashboard.py --can-interface can0 \
+    --serial-port /dev/serial/by-id/usb-STMicroelectronics_*-if02 \
+    --csv ../ensaios/wet_exit.csv
+```
+
+Sem hardware, `python3 run_dashboard.py` roda com uma ECU virtual que usa os
+mesmos limiares (12 % / 8 %). O painel abre em `http://127.0.0.1:8765` e não
+precisa de Node nem de internet. Veja `planta/README.md`.
+
+## Configuração do CubeMX
+
+- HSE 24 MHz; PLL M=6, N=85, R=2 → SYSCLK/HCLK/APB a 170 MHz.
+- Timebase HAL em TIM6; SysTick fica com o FreeRTOS.
+- FreeRTOS CMSIS_V2, preemptivo, tick 1 kHz, time slicing desabilitado.
+- `heap_4` 16 KiB; hooks de malloc e estouro de pilha (método 2).
+- FDCAN1 clássico 500 kbit/s: kernel PCLK1 170 MHz, prescaler 10,
+  TSEG1 27, TSEG2 6, SJW 4 (34 tq, ponto de amostragem 82,4 %).
+- FDCAN1 IT0 (RX) prioridade 6; IT1 (warning/passive/bus-off) prioridade 7;
+  EXTI B1 5; LPUART1 7. Todas ≥ `configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY` (5).
+- LPUART1/VCP 115200 8N1 por interrupção.
+- TIM2 livre a 1 MHz: timestamps, jitter e run-time stats.
+
+## Fluxo funcional
+
+```text
+planta Python ─SocketCAN─► C3CAN ─CAN 500k/J1939─► FDCAN1 ISR ─► fila CAN (32)
+   ▲                                                   │
+   │                                     tCanRx: HRW (EBC2 só como fallback), EEC1
+   │                                                   ▼
+   │                         tEstimator 5 ms ─► tTractionCtrl 5 ms ─► mailbox
+   │                                                   │
+   └───────────── TSC1 10 ms ◄── tCanTx (gatekeeper) ◄─┘
+
+planta ◄─VCP/LPUART1─► tHilRx / tHilCtrl / tHilTx  (CRC-16, 0x01, 0x81–0x84)
+B1/PC13 EXTI ─► xTaskNotifyFromISR ─► tSafety (inibição manual, bus-off, dados vencidos)
+```
+
+- RX: HRW (PGN 65134, 20 ms) é a fonte principal; EBC2 (PGN 65215, 100 ms)
+  só alimenta o controle se o HRW estiver vencido (seus campos relativos
+  saturam em ±7,8 km/h); EEC1 (PGN 61444, 20 ms) traz demanda e torque.
+- TX: TSC1 (PGN 0, destino 0x00, origem 0x21) a cada 10 ms; PGN proprietário
+  0xFF20 com estado resumido a cada 100 ms.
+- Controle: entra com slip ≥ 12 %, sai com ≤ 8 %, retenção mínima de 150 ms
+  por timer one-shot. Dados de roda vencidos (> 50 ms), bus-off ou inibição
+  manual → limite de torque 0 %.
+- Bus-off: a ECU fica fora do barramento por 100 ms e então religa o FDCAN
+  (sequência de 128 × 11 bits recessivos); o torque fica em 0 % até voltar a
+  error-active.
+- Subconjunto J1939 de bancada: sem address claim nem transport protocol.
+
+## Compilação e testes
+
+Com `arm-none-eabi-gcc` no `PATH` (STM32CubeIDE ou STM32CubeCLT):
+
+```bash
+make firmware      # firmware/traction_ecu/build/traction_ecu.elf
+make smoke-test    # firmware/can_smoke_test/build/can_smoke_test.elf
+make flash         # grava via STM32_Programmer_CLI (ST-LINK)
+make test          # testes C de host + 14 testes da planta
+```
+
+Os Makefiles de linha de comando (`firmware/stm32g431.mk`) não dependem da
+pasta `Debug/` gerada pelo CubeIDE, então funcionam a partir de um clone
+limpo. No CubeIDE: *File → Import → Existing Projects into Workspace* e
+selecione `firmware/traction_ecu` (e, se quiser, `firmware/can_smoke_test`).
+
+## Código de terceiros
+
+- STM32CubeG4 HAL, CMSIS e BSP NUCLEO — STMicroelectronics, licença BSD-3/Apache-2.0
+  (arquivos `LICENSE` em `Drivers/`).
+- FreeRTOS V10.3.1 + CMSIS-RTOS v2 — Amazon/ARM, licença MIT/Apache-2.0
+  (`Middlewares/Third_Party/FreeRTOS`).
+- Firmware do C3CAN — projeto próprio separado (ESP-IDF), usado apenas como
+  ferramenta de bancada.
+
+## Próximas medições de bancada
+
+1. `candump -l` com HRW/EBC2/EEC1/TSC1 → `ensaios/`.
+2. Analisador lógico em PB10, PB5 e PA8: C da ISR, C do controle e latência
+   fim a fim; comparar com a mensagem HIL 0x83 (DWT/TIM2).
+3. Preencher `analise/rta_preliminar.md` com R medido × R analítico.
+4. Registrar heap mínimo, high-water marks e CPU por tarefa (0x82/0x84) no
+   pior cenário (`split_mu` + rajada `cangen`).

@@ -1,0 +1,376 @@
+{
+ "items": [
+  {
+   "name": "SysTick (tick do FreeRTOS)",
+   "kind": "ISR",
+   "prio": "15",
+   "T": 1000,
+   "D": null,
+   "C": 4,
+   "B": 0.0,
+   "S": 0.0,
+   "basis": "tick 1 kHz; xTaskIncrementTick + troca de contexto",
+   "resources": "",
+   "R": null,
+   "iterations": [],
+   "J": 0.0
+  },
+  {
+   "name": "TIM6 (timebase da HAL)",
+   "kind": "ISR",
+   "prio": "15",
+   "T": 1000,
+   "D": null,
+   "C": 1,
+   "B": 0.0,
+   "S": 0.0,
+   "basis": "HAL_IncTick a 1 kHz",
+   "resources": "",
+   "R": null,
+   "iterations": [],
+   "J": 0.0
+  },
+  {
+   "name": "EXTI15_10 (B1/PC13)",
+   "kind": "ISR",
+   "prio": "5",
+   "T": 100000,
+   "D": null,
+   "C": 20,
+   "B": 0.0,
+   "S": 0.0,
+   "basis": "2 µs por borda × rajada de até 10 bordas de bounce; acionamentos ≥ 100 ms",
+   "resources": "",
+   "R": null,
+   "iterations": [],
+   "J": 0.0
+  },
+  {
+   "name": "FDCAN1_IT0 RX FIFO0",
+   "kind": "ISR",
+   "prio": "6",
+   "T": 2500,
+   "D": null,
+   "C": 12,
+   "B": 0.0,
+   "S": 0.0,
+   "basis": "esvazia até 3 quadros (≈4 µs cada): timestamp, PA8, xQueueSendFromISR",
+   "resources": "",
+   "R": null,
+   "iterations": [],
+   "J": 0.0
+  },
+  {
+   "name": "FDCAN1 TX completo",
+   "kind": "ISR",
+   "prio": "6",
+   "T": 5000,
+   "D": null,
+   "C": 2,
+   "B": 0.0,
+   "S": 0.0,
+   "basis": "2 quadros a cada 10 ms (TSC1 + status); vTaskNotifyGiveFromISR",
+   "resources": "",
+   "R": null,
+   "iterations": [],
+   "J": 0.0
+  },
+  {
+   "name": "FDCAN1_IT1 erro/bus-off",
+   "kind": "ISR",
+   "prio": "7",
+   "T": 10000,
+   "D": null,
+   "C": 3,
+   "B": 0.0,
+   "S": 0.0,
+   "basis": "mudança de estado de erro; Tmin adotado 10 ms",
+   "resources": "",
+   "R": null,
+   "iterations": [],
+   "J": 0.0
+  },
+  {
+   "name": "LPUART1 RX (1 byte)",
+   "kind": "ISR",
+   "prio": "7",
+   "T": 86.8,
+   "D": null,
+   "C": 3,
+   "B": 0.0,
+   "S": 0.0,
+   "basis": "11 520 B/s com a linha saturada; xStreamBufferSendFromISR",
+   "resources": "",
+   "R": null,
+   "iterations": [],
+   "J": 0.0
+  },
+  {
+   "name": "LPUART1 TX (1 byte)",
+   "kind": "ISR",
+   "prio": "7",
+   "T": 86.8,
+   "D": null,
+   "C": 3,
+   "B": 0.0,
+   "S": 0.0,
+   "basis": "11 520 B/s com a linha saturada (pessimista)",
+   "resources": "",
+   "R": null,
+   "iterations": [],
+   "J": 0.0
+  },
+  {
+   "name": "tCanRx",
+   "kind": "tarefa",
+   "prio": "10",
+   "T": 2500,
+   "D": 2500,
+   "C": 150,
+   "B": 50.0,
+   "S": 0.0,
+   "basis": "decodificação J1939 (3 PGNs) + cópia sob mutex",
+   "resources": "can_rx_queue, state_mutex, ecu.events",
+   "R": 260.0,
+   "iterations": [
+    200.0,
+    260.0,
+    260.0
+   ],
+   "J": 0.0
+  },
+  {
+   "name": "tSafety",
+   "kind": "tarefa",
+   "prio": "9",
+   "T": 20000,
+   "D": 5000,
+   "C": 80,
+   "B": 50.0,
+   "S": 0.0,
+   "basis": "debounce, idades dos dados, CanDriver_ServiceBusOff",
+   "resources": "notificação, state_mutex, ecu.events, FDCAN (PSR/CCCR)",
+   "R": 346.0,
+   "iterations": [
+    130.0,
+    334.0,
+    346.0,
+    346.0
+   ],
+   "J": 0.0
+  },
+  {
+   "name": "tEstimator",
+   "kind": "tarefa",
+   "prio": "8",
+   "T": 5000,
+   "D": 5000,
+   "C": 120,
+   "B": 50.0,
+   "S": 0.0,
+   "basis": "filtro de 1ª ordem em float (FPU) sob mutex",
+   "resources": "state_mutex",
+   "R": 478.0,
+   "iterations": [
+    170.0,
+    454.0,
+    478.0,
+    478.0
+   ],
+   "J": 0.0
+  },
+  {
+   "name": "tTractionCtrl",
+   "kind": "tarefa",
+   "prio": "7",
+   "T": 5000,
+   "D": 5000,
+   "C": 180,
+   "B": 50.0,
+   "S": 0.0,
+   "basis": "slip + PI em float, 2× xQueueOverwrite, xTimerReset",
+   "resources": "state_mutex, ecu.events, control_mailbox, hil_control_mailbox, tmSlipHold",
+   "R": 670.0,
+   "iterations": [
+    230.0,
+    640.0,
+    670.0,
+    670.0
+   ],
+   "J": 0.0
+  },
+  {
+   "name": "tCanTx",
+   "kind": "tarefa",
+   "prio": "6",
+   "T": 10000,
+   "D": 10000,
+   "C": 180,
+   "B": 50.0,
+   "S": 4000,
+   "basis": "codifica TSC1 (+status a cada 100 ms); S = 2 envios × timeout de 2 ms se a FIFO TX lotar (sem ACK)",
+   "resources": "control_mailbox (peek), FDCAN TX (gatekeeper), notificação",
+   "R": 5861.0,
+   "iterations": [
+    4230.0,
+    5278.0,
+    5819.0,
+    5861.0,
+    5861.0
+   ],
+   "J": 4000
+  },
+  {
+   "name": "tHilRx",
+   "kind": "tarefa",
+   "prio": "5",
+   "T": 10000,
+   "D": 10000,
+   "C": 120,
+   "B": 50.0,
+   "S": 0.0,
+   "basis": "parser de 36 B/quadro de planta + CRC-16",
+   "resources": "hil_rx_stream, hil_plant_queue, ecu.events",
+   "R": 994.0,
+   "iterations": [
+    170.0,
+    934.0,
+    988.0,
+    994.0,
+    994.0
+   ],
+   "J": 0.0
+  },
+  {
+   "name": "tHilCtrl",
+   "kind": "tarefa",
+   "prio": "4",
+   "T": 10000,
+   "D": 10000,
+   "C": 120,
+   "B": 50.0,
+   "S": 0.0,
+   "basis": "consome hil_plant_queue, monta 0x81",
+   "resources": "hil_plant_queue, state_mutex, hil_control_mailbox, hil_tx_queue",
+   "R": 1125.0,
+   "iterations": [
+    170.0,
+    1054.0,
+    1125.0,
+    1125.0
+   ],
+   "J": 0.0
+  },
+  {
+   "name": "tHilTx",
+   "kind": "tarefa",
+   "prio": "3",
+   "T": 10000,
+   "D": 10000,
+   "C": 100,
+   "B": 50.0,
+   "S": 17882,
+   "basis": "enquadra + CRC; S = tempo de linha (0x82+0x83+0x84 à frente + a própria 0x81)",
+   "resources": "hil_tx_queue, LPUART1 TX (gatekeeper), notificação",
+   "R": 24428.0,
+   "iterations": [
+    18032.0,
+    23005.0,
+    24327.0,
+    24422.0,
+    24428.0,
+    24428.0
+   ],
+   "J": 17882
+  },
+  {
+   "name": "Tmr Svc",
+   "kind": "tarefa",
+   "prio": "2",
+   "T": 5000,
+   "D": 5000,
+   "C": 20,
+   "B": 50.0,
+   "S": 0.0,
+   "basis": "comando xTimerReset a cada 5 ms durante a intervenção; callback limpa SLIP_HOLD",
+   "resources": "fila de comandos do timer, ecu.events",
+   "R": 1363.0,
+   "iterations": [
+    70.0,
+    1268.0,
+    1357.0,
+    1363.0,
+    1363.0
+   ],
+   "J": 0.0
+  },
+  {
+   "name": "tDiagnostics",
+   "kind": "tarefa",
+   "prio": "1",
+   "T": 1000000,
+   "D": 1000000,
+   "C": 600,
+   "B": 0.0,
+   "S": 0.0,
+   "basis": "uxTaskGetSystemState (15 tarefas) + 3 mensagens HIL",
+   "resources": "hil_tx_queue, state_mutex, scheduler suspenso",
+   "R": 1955.0,
+   "iterations": [
+    600.0,
+    1854.0,
+    1949.0,
+    1955.0,
+    1955.0
+   ],
+   "J": 0.0
+  }
+ ],
+ "u_isr": 0.07982442396313365,
+ "u_tasks": 0.18059999999999998,
+ "u_total": 0.26042442396313364,
+ "chain": {
+  "parts": [
+   [
+    "ISR FDCAN1_IT0 (C)",
+    12
+   ],
+   [
+    "R tCanRx",
+    260.0
+   ],
+   [
+    "espera da próxima liberação do tEstimator (≤ T)",
+    5000
+   ],
+   [
+    "R tTractionCtrl (inclui tEstimator, mesmo tick)",
+    670.0
+   ],
+   [
+    "espera da próxima liberação do tCanTx (≤ T)",
+    10000
+   ],
+   [
+    "R tCanTx sem timeout de FIFO",
+    1861.0
+   ],
+   [
+    "transmissão do TSC1 (≈160 bits a 500 kbit/s)",
+    320.0
+   ]
+  ],
+  "total_us": 18123.0,
+  "isr_to_control_us": 5942.0
+ },
+ "hiltx": {
+  "S_atual_us": 17881.944444444445,
+  "S_m2_us": 8333.333333333334,
+  "bytes": {
+   "0x81": 24,
+   "0x82": 72,
+   "0x83": 72,
+   "0x84": 38
+  }
+ }
+}

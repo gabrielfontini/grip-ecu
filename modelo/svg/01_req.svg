@@ -1,0 +1,173 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 500" width="1120" height="500" font-family="DejaVu Sans, Arial, Helvetica, sans-serif"><title>req Requisitos temporais</title><defs>
+<marker id="arr" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+<marker id="open" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10" fill="none" stroke="#334155" stroke-width="1.3"/></marker>
+<marker id="tri" viewBox="0 0 12 12" refX="11.5" refY="6" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0,0 L12,6 L0,12 z" fill="#fff" stroke="#334155" stroke-width="1.1"/></marker>
+<marker id="dia" viewBox="0 0 16 10" refX="1" refY="5" markerWidth="14" markerHeight="9" orient="auto-start-reverse"><path d="M1,5 L8,1 L15,5 L8,9 z" fill="#334155"/></marker>
+</defs><rect width="100%" height="100%" fill="#ffffff"/><rect x="4.0" y="4.0" width="1112.0" height="492.0" rx="0" fill="none" stroke="#334155" stroke-width="1.4"/>
+<path d="M4.0,24.0 L284.0,24.0 L294.0,14.0 L294.0,4.0" fill="none" stroke="#334155" stroke-width="1.2"/>
+<text x="10.0" y="18.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">req [pacote] Requisitos da ECU de tração</text>
+<rect x="410.0" y="34.0" width="300.0" height="94.0" rx="2" fill="#fdf6e3" stroke="#334155" stroke-width="1.2"/>
+<text x="560.0" y="47.0" font-size="9.5" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«requirement»</text>
+<text x="560.0" y="61.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">ECU de controle de tração</text>
+<line x1="410.0" y1="68.0" x2="710.0" y2="68.0" stroke="#334155" stroke-width="0.8"/>
+<text x="416.0" y="81.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">id = "TCS"</text>
+<text x="416.0" y="94.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Limitar o torque do motor pelo slip das</text>
+<text x="416.0" y="105.9" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">rodas motrizes via CAN/J1939, com fail-safe</text>
+<rect x="20.0" y="34.0" width="330.0" height="94.0" rx="2" fill="#fdf6e3" stroke="#334155" stroke-width="1.2"/>
+<text x="185.0" y="47.0" font-size="9.5" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«requirement»</text>
+<text x="185.0" y="61.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Funcionais (Must)</text>
+<line x1="20.0" y1="68.0" x2="350.0" y2="68.0" stroke="#334155" stroke-width="0.8"/>
+<text x="26.0" y="81.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">id = "F1–F5"</text>
+<text x="26.0" y="94.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">F1 ler HRW/EEC1 · F2 limitar torque por slip</text>
+<text x="26.0" y="105.9" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">F3 enviar TSC1 · F4 fail-safe 0 % · F5 planta</text>
+<rect x="770.0" y="34.0" width="330.0" height="94.0" rx="2" fill="#fdf6e3" stroke="#334155" stroke-width="1.2"/>
+<text x="935.0" y="47.0" font-size="9.5" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«requirement»</text>
+<text x="935.0" y="61.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Piso técnico (Must)</text>
+<line x1="770.0" y1="68.0" x2="1100.0" y2="68.0" stroke="#334155" stroke-width="0.8"/>
+<text x="776.0" y="81.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">id = "R1–R11"</text>
+<text x="776.0" y="94.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">tarefas, periodicidade, ISR, sincronização, filas,</text>
+<text x="776.0" y="105.9" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">mutex, timer, memória, driver, WCET, RTA</text>
+<line x1="350.0" y1="81.0" x2="404.0" y2="81.0" stroke="#334155" stroke-width="1.2"/>
+<circle cx="410" cy="81" r="6" fill="#fff" stroke="#334155" stroke-width="1.2"/>
+<line x1="404.0" y1="81.0" x2="416.0" y2="81.0" stroke="#334155" stroke-width="1"/>
+<line x1="410.0" y1="75.0" x2="410.0" y2="87.0" stroke="#334155" stroke-width="1"/>
+<line x1="770.0" y1="81.0" x2="716.0" y2="81.0" stroke="#334155" stroke-width="1.2"/>
+<circle cx="710" cy="81" r="6" fill="#fff" stroke="#334155" stroke-width="1.2"/>
+<line x1="704.0" y1="81.0" x2="716.0" y2="81.0" stroke="#334155" stroke-width="1"/>
+<line x1="710.0" y1="75.0" x2="710.0" y2="87.0" stroke="#334155" stroke-width="1"/>
+<rect x="20.0" y="176.0" width="200.0" height="94.0" rx="2" fill="#fdf6e3" stroke="#334155" stroke-width="1.2"/>
+<text x="120.0" y="189.0" font-size="9.5" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«requirement»</text>
+<text x="120.0" y="203.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Quadro CAN de roda</text>
+<line x1="20.0" y1="210.0" x2="220.0" y2="210.0" stroke="#334155" stroke-width="0.8"/>
+<text x="26.0" y="223.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">id = "RT1"</text>
+<text x="26.0" y="236.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Tratar HRW/EBC2/EEC1</text>
+<text x="26.0" y="247.9" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Tmin = D = 2,5 ms · firm</text>
+<line x1="120.0" y1="176.0" x2="470.0" y2="140.0" stroke="#334155" stroke-width="1.2"/>
+<circle cx="470" cy="134" r="6" fill="#fff" stroke="#334155" stroke-width="1.2"/>
+<line x1="464.0" y1="134.0" x2="476.0" y2="134.0" stroke="#334155" stroke-width="1"/>
+<line x1="470.0" y1="128.0" x2="470.0" y2="140.0" stroke="#334155" stroke-width="1"/>
+<rect x="48.0" y="322.0" width="172.0" height="62.0" rx="2" fill="#eef4fb" stroke="#334155" stroke-width="1.2"/>
+<text x="134.0" y="336.0" font-size="10" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«block»</text>
+<text x="134.0" y="350.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">tCanRx</text>
+<line x1="48.0" y1="358.0" x2="220.0" y2="358.0" stroke="#334155" stroke-width="0.8"/>
+<text x="54.0" y="370.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">FDCAN1_IT0 → can_rx_queue</text>
+<line x1="134.0" y1="322.0" x2="134.0" y2="272.0" stroke="#334155" stroke-width="1.2" stroke-dasharray="6,4" marker-end="url(#open)"/>
+<rect x="107.5" y="293.0" width="53.0" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="134.0" y="302.0" font-size="9" font-weight="normal" font-style="italic" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«satisfy»</text>
+<rect x="48.0" y="410.0" width="172.0" height="62.0" rx="2" fill="#fff1f0" stroke="#334155" stroke-width="1.2"/>
+<text x="134.0" y="424.0" font-size="10" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«testCase»</text>
+<text x="134.0" y="438.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">E5 · rajada cangen</text>
+<line x1="48.0" y1="446.0" x2="220.0" y2="446.0" stroke="#334155" stroke-width="0.8"/>
+<text x="54.0" y="458.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">perdas = 0 · R ≤ 2,5 ms</text>
+<path d="M48.0,441.0 L32.0,441.0 L32.0,272.0" fill="none" stroke="#334155" stroke-width="1.2" stroke-dasharray="6,4" marker-end="url(#open)"/>
+<rect x="29.0" y="386.0" width="47.8" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="32.0" y="395.0" font-size="9" font-weight="normal" font-style="italic" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«verify»</text>
+<rect x="240.0" y="176.0" width="200.0" height="94.0" rx="2" fill="#fdf6e3" stroke="#334155" stroke-width="1.2"/>
+<text x="340.0" y="189.0" font-size="9.5" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«requirement»</text>
+<text x="340.0" y="203.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Lei de controle</text>
+<line x1="240.0" y1="210.0" x2="440.0" y2="210.0" stroke="#334155" stroke-width="0.8"/>
+<text x="246.0" y="223.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">id = "RT2"</text>
+<text x="246.0" y="236.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Slip e limite de torque</text>
+<text x="246.0" y="247.9" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">T = D = 5 ms · hard</text>
+<line x1="340.0" y1="176.0" x2="515.0" y2="140.0" stroke="#334155" stroke-width="1.2"/>
+<circle cx="515" cy="134" r="6" fill="#fff" stroke="#334155" stroke-width="1.2"/>
+<line x1="509.0" y1="134.0" x2="521.0" y2="134.0" stroke="#334155" stroke-width="1"/>
+<line x1="515.0" y1="128.0" x2="515.0" y2="140.0" stroke="#334155" stroke-width="1"/>
+<rect x="268.0" y="322.0" width="172.0" height="62.0" rx="2" fill="#eef4fb" stroke="#334155" stroke-width="1.2"/>
+<text x="354.0" y="336.0" font-size="10" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«block»</text>
+<text x="354.0" y="350.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">tTractionCtrl</text>
+<line x1="268.0" y1="358.0" x2="440.0" y2="358.0" stroke="#334155" stroke-width="0.8"/>
+<text x="274.0" y="370.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">tEstimator → estado (mutex)</text>
+<line x1="354.0" y1="322.0" x2="354.0" y2="272.0" stroke="#334155" stroke-width="1.2" stroke-dasharray="6,4" marker-end="url(#open)"/>
+<rect x="327.5" y="293.0" width="53.0" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="354.0" y="302.0" font-size="9" font-weight="normal" font-style="italic" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«satisfy»</text>
+<rect x="268.0" y="410.0" width="172.0" height="62.0" rx="2" fill="#fff1f0" stroke="#334155" stroke-width="1.2"/>
+<text x="354.0" y="424.0" font-size="10" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«testCase»</text>
+<text x="354.0" y="438.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">E2 · degrau de μ</text>
+<line x1="268.0" y1="446.0" x2="440.0" y2="446.0" stroke="#334155" stroke-width="0.8"/>
+<text x="274.0" y="458.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">0x83: misses = 0, R ≤ 5 ms</text>
+<path d="M268.0,441.0 L252.0,441.0 L252.0,272.0" fill="none" stroke="#334155" stroke-width="1.2" stroke-dasharray="6,4" marker-end="url(#open)"/>
+<rect x="249.0" y="386.0" width="47.8" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="252.0" y="395.0" font-size="9" font-weight="normal" font-style="italic" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«verify»</text>
+<rect x="460.0" y="176.0" width="200.0" height="94.0" rx="2" fill="#fdf6e3" stroke="#334155" stroke-width="1.2"/>
+<text x="560.0" y="189.0" font-size="9.5" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«requirement»</text>
+<text x="560.0" y="203.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Comando TSC1</text>
+<line x1="460.0" y1="210.0" x2="660.0" y2="210.0" stroke="#334155" stroke-width="0.8"/>
+<text x="466.0" y="223.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">id = "RT3"</text>
+<text x="466.0" y="236.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Enviar TSC1 ao motor</text>
+<text x="466.0" y="247.9" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">T = D = 10 ms · hard</text>
+<line x1="560.0" y1="176.0" x2="560.0" y2="140.0" stroke="#334155" stroke-width="1.2"/>
+<circle cx="560" cy="134" r="6" fill="#fff" stroke="#334155" stroke-width="1.2"/>
+<line x1="554.0" y1="134.0" x2="566.0" y2="134.0" stroke="#334155" stroke-width="1"/>
+<line x1="560.0" y1="128.0" x2="560.0" y2="140.0" stroke="#334155" stroke-width="1"/>
+<rect x="488.0" y="322.0" width="172.0" height="62.0" rx="2" fill="#eef4fb" stroke="#334155" stroke-width="1.2"/>
+<text x="574.0" y="336.0" font-size="10" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«block»</text>
+<text x="574.0" y="350.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">tCanTx</text>
+<line x1="488.0" y1="358.0" x2="660.0" y2="358.0" stroke="#334155" stroke-width="0.8"/>
+<text x="494.0" y="370.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">gatekeeper do FDCAN TX</text>
+<line x1="574.0" y1="322.0" x2="574.0" y2="272.0" stroke="#334155" stroke-width="1.2" stroke-dasharray="6,4" marker-end="url(#open)"/>
+<rect x="547.5" y="293.0" width="53.0" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="574.0" y="302.0" font-size="9" font-weight="normal" font-style="italic" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«satisfy»</text>
+<rect x="488.0" y="410.0" width="172.0" height="62.0" rx="2" fill="#fff1f0" stroke="#334155" stroke-width="1.2"/>
+<text x="574.0" y="424.0" font-size="10" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«testCase»</text>
+<text x="574.0" y="438.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">E1 · período do TSC1</text>
+<line x1="488.0" y1="446.0" x2="660.0" y2="446.0" stroke="#334155" stroke-width="0.8"/>
+<text x="494.0" y="458.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">candump: Δt = 10 ± 1 ms</text>
+<path d="M488.0,441.0 L472.0,441.0 L472.0,272.0" fill="none" stroke="#334155" stroke-width="1.2" stroke-dasharray="6,4" marker-end="url(#open)"/>
+<rect x="469.0" y="386.0" width="47.8" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="472.0" y="395.0" font-size="9" font-weight="normal" font-style="italic" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«verify»</text>
+<rect x="680.0" y="176.0" width="200.0" height="94.0" rx="2" fill="#fdf6e3" stroke="#334155" stroke-width="1.2"/>
+<text x="780.0" y="189.0" font-size="9.5" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«requirement»</text>
+<text x="780.0" y="203.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Evento seguro</text>
+<line x1="680.0" y1="210.0" x2="880.0" y2="210.0" stroke="#334155" stroke-width="0.8"/>
+<text x="686.0" y="223.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">id = "RT4"</text>
+<text x="686.0" y="236.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">B1 ou bus-off → torque 0 %</text>
+<text x="686.0" y="247.9" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Tmin = 20 ms · D = 5 ms · hard</text>
+<line x1="780.0" y1="176.0" x2="605.0" y2="140.0" stroke="#334155" stroke-width="1.2"/>
+<circle cx="605" cy="134" r="6" fill="#fff" stroke="#334155" stroke-width="1.2"/>
+<line x1="599.0" y1="134.0" x2="611.0" y2="134.0" stroke="#334155" stroke-width="1"/>
+<line x1="605.0" y1="128.0" x2="605.0" y2="140.0" stroke="#334155" stroke-width="1"/>
+<rect x="708.0" y="322.0" width="172.0" height="62.0" rx="2" fill="#eef4fb" stroke="#334155" stroke-width="1.2"/>
+<text x="794.0" y="336.0" font-size="10" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«block»</text>
+<text x="794.0" y="350.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">tSafety</text>
+<line x1="708.0" y1="358.0" x2="880.0" y2="358.0" stroke="#334155" stroke-width="0.8"/>
+<text x="714.0" y="370.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">EXTI B1 / FDCAN_IT1 → notif.</text>
+<line x1="794.0" y1="322.0" x2="794.0" y2="272.0" stroke="#334155" stroke-width="1.2" stroke-dasharray="6,4" marker-end="url(#open)"/>
+<rect x="767.5" y="293.0" width="53.0" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="794.0" y="302.0" font-size="9" font-weight="normal" font-style="italic" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«satisfy»</text>
+<rect x="708.0" y="410.0" width="172.0" height="62.0" rx="2" fill="#fff1f0" stroke="#334155" stroke-width="1.2"/>
+<text x="794.0" y="424.0" font-size="10" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«testCase»</text>
+<text x="794.0" y="438.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">E7 / E4 · B1 e bus-off</text>
+<line x1="708.0" y1="446.0" x2="880.0" y2="446.0" stroke="#334155" stroke-width="0.8"/>
+<text x="714.0" y="458.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">latência B1 ≤ 5 ms</text>
+<path d="M708.0,441.0 L692.0,441.0 L692.0,272.0" fill="none" stroke="#334155" stroke-width="1.2" stroke-dasharray="6,4" marker-end="url(#open)"/>
+<rect x="689.0" y="386.0" width="47.8" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="692.0" y="395.0" font-size="9" font-weight="normal" font-style="italic" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«verify»</text>
+<rect x="900.0" y="176.0" width="200.0" height="94.0" rx="2" fill="#fdf6e3" stroke="#334155" stroke-width="1.2"/>
+<text x="1000.0" y="189.0" font-size="9.5" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«requirement»</text>
+<text x="1000.0" y="203.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Dados vencidos</text>
+<line x1="900.0" y1="210.0" x2="1100.0" y2="210.0" stroke="#334155" stroke-width="0.8"/>
+<text x="906.0" y="223.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">id = "RT5"</text>
+<text x="906.0" y="236.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Roda sem dados &gt; 50 ms → 0 %</text>
+<text x="906.0" y="247.9" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">T = D = 20 ms · hard</text>
+<line x1="1000.0" y1="176.0" x2="650.0" y2="140.0" stroke="#334155" stroke-width="1.2"/>
+<circle cx="650" cy="134" r="6" fill="#fff" stroke="#334155" stroke-width="1.2"/>
+<line x1="644.0" y1="134.0" x2="656.0" y2="134.0" stroke="#334155" stroke-width="1"/>
+<line x1="650.0" y1="128.0" x2="650.0" y2="140.0" stroke="#334155" stroke-width="1"/>
+<rect x="928.0" y="322.0" width="172.0" height="62.0" rx="2" fill="#eef4fb" stroke="#334155" stroke-width="1.2"/>
+<text x="1014.0" y="336.0" font-size="10" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«block»</text>
+<text x="1014.0" y="350.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">tSafety + tTractionCtrl</text>
+<line x1="928.0" y1="358.0" x2="1100.0" y2="358.0" stroke="#334155" stroke-width="0.8"/>
+<text x="934.0" y="370.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">idade &gt; 50 ms → STALE</text>
+<line x1="1014.0" y1="322.0" x2="1014.0" y2="272.0" stroke="#334155" stroke-width="1.2" stroke-dasharray="6,4" marker-end="url(#open)"/>
+<rect x="987.5" y="293.0" width="53.0" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="1014.0" y="302.0" font-size="9" font-weight="normal" font-style="italic" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«satisfy»</text>
+<rect x="928.0" y="410.0" width="172.0" height="62.0" rx="2" fill="#fff1f0" stroke="#334155" stroke-width="1.2"/>
+<text x="1014.0" y="424.0" font-size="10" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«testCase»</text>
+<text x="1014.0" y="438.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">E3 · perda de HRW</text>
+<line x1="928.0" y1="446.0" x2="1100.0" y2="446.0" stroke="#334155" stroke-width="0.8"/>
+<text x="934.0" y="458.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">0 % em ≤ 50 + 20 ms</text>
+<path d="M928.0,441.0 L912.0,441.0 L912.0,272.0" fill="none" stroke="#334155" stroke-width="1.2" stroke-dasharray="6,4" marker-end="url(#open)"/>
+<rect x="909.0" y="386.0" width="47.8" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="912.0" y="395.0" font-size="9" font-weight="normal" font-style="italic" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«verify»</text>
+<text x="1100.0" y="492.0" font-size="9" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="end" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">IDs RT1–RT5 da proposta M0; ensaios E0–E9 do plano de verificação (seção 6)</text></svg>

@@ -1,0 +1,69 @@
+# Modelo de tarefas
+
+Escalonamento preemptivo por prioridade fixa, time slicing desligado.
+Periódicas usam `vTaskDelayUntil`; as dirigidas a evento bloqueiam em fila,
+stream buffer ou notificação.
+
+## Tabela de tarefas e atribuição Deadline Monotonic
+
+| Prio | Tarefa | Tipo | T / Tmin | D | Consequência de perder o prazo | Classe |
+|---:|---|---|---:|---:|---|---|
+| 10 | `tCanRx` | esporádica (fila CAN) | 2,5 ms¹ | 2,5 ms | fila CAN enche, dados de roda envelhecem | firm |
+| 9 | `tSafety` | esporádica (B1, erro CAN) + timeout 20 ms | 20 ms² | 5 ms | inibição manual/bus-off aplicados tarde: torque indevido | hard |
+| 8 | `tEstimator` | periódica | 5 ms | 5 ms | controle usa velocidade defasada | firm |
+| 7 | `tTractionCtrl` | periódica | 5 ms | 5 ms | slip cresce sem correção → patinação, pneu superaquece | hard |
+| 6 | `tCanTx` | periódica (gatekeeper CAN) | 10 ms | 10 ms | TSC1 atrasado; > 100 ms a planta perde o limite | hard |
+| 5 | `tHilRx` | esporádica (stream UART) | 10 ms³ | 10 ms | heartbeat/atrito da planta atrasados | soft |
+| 4 | `tHilCtrl` | periódica | 10 ms | 10 ms | supervisão HIL atrasada | soft |
+| 3 | `tHilTx` | esporádica (fila HIL) | 10 ms | 10 ms | telemetria atrasada/descartada (contada) | soft |
+| 2 | `Tmr Svc` | timer do FreeRTOS | — | — | retenção de 150 ms termina alguns ms depois | soft |
+| 1 | `tDiagnostics` | periódica | 1000 ms | 1000 ms | diagnóstico atrasado | soft |
+
+¹ HRW + EEC1 a 20 ms e EBC2 a 100 ms dão 110 frames/s; Tmin adotado de 2,5 ms
+cobre rajadas de até 8 frames em 20 ms.
+² Período do timeout de supervisão; o prazo de 5 ms vale para a reação ao
+evento (B1 ou bus-off), que é o requisito esporádico de prazo curto.
+³ Um quadro de planta a cada 10 ms.
+
+**Deadline Monotonic:** a ordem segue D crescente: 2,5 ms → 5 ms → 10 ms →
+1000 ms. Desempates com mesmo D:
+
+- `tSafety` > `tEstimator` > `tTractionCtrl` (D = 5 ms): segurança acima do
+  controle (falha de segurança é a consequência mais grave) e o estimador antes
+  do controle para respeitar a precedência estimador → controle no mesmo tick.
+- `tCanTx` > tarefas HIL (D = 10 ms): o TSC1 é hard; a telemetria HIL é soft.
+- As tarefas HIL entram na análise de escalonabilidade, como pede o enunciado,
+  mas não contam para o mínimo de quatro tarefas de aplicação.
+
+`tBootstrap`, criada pelo CubeMX, inicializa UART/FDCAN depois que o
+scheduler está rodando e se autodestrói; não é tarefa nominal.
+
+## Objetos de sincronização e comunicação
+
+| Objeto | Tipo | Quem usa | Por que esse objeto |
+|---|---|---|---|
+| `state_mutex` | mutex (herança de prioridade) | tCanRx, tEstimator, tTractionCtrl, tSafety, tHilCtrl | estado do veículo compartilhado; seções só copiam estruturas |
+| `can_rx_queue` | fila 32 × `EcuCanFrame` | ISR FDCAN → tCanRx | desacopla ISR curta da decodificação J1939 |
+| `control_mailbox`, `hil_control_mailbox` | fila de 1 com `xQueueOverwrite` | tTractionCtrl → tCanTx / tHilCtrl | consumidor só precisa do comando mais recente |
+| `hil_rx_stream` | stream buffer 256 B | ISR UART → tHilRx | bytes sem fronteira de mensagem; parser ressíncrono |
+| `hil_plant_queue`, `hil_tx_queue` | filas 4 e 8 | tHilRx → tHilCtrl; várias → tHilTx | descarta o mais antigo e conta a perda |
+| `ecu.events` | event group | todas | estado do sistema lido por várias tarefas sem fila (TC ativo, dados vencidos, bus-off, inibição) |
+| notificações de tarefa | `xTaskNotifyFromISR` / `vTaskNotifyGiveFromISR` | B1 e erro FDCAN → tSafety; TX completo → tCanTx/tHilTx | mais leve que semáforo binário quando há um único receptor conhecido |
+| `tmSlipHold` | timer one-shot 150 ms | tTractionCtrl reinicia; callback limpa `ECU_EVT_SLIP_HOLD` | retenção mínima da intervenção sem tarefa extra |
+
+Transmissões nunca acontecem com o mutex tomado. FDCAN e UART esperam a
+conclusão por notificação com timeout, sem espera ocupada.
+
+## ISRs
+
+| ISR | Prioridade NVIC | Trabalho na ISR | Trabalho adiado |
+|---|---:|---|---|
+| EXTI15_10 (B1) | 5 | timestamp TIM2 + notificação | tSafety: debounce, inibição, latência |
+| FDCAN1_IT0 (RX) | 6 | esvazia o FIFO de hardware (3), timestamp, fila, PA8 alto | tCanRx |
+| FDCAN1_IT1 (estado de erro) | 7 | lê PSR, marca bus-off, notificação | tSafety: religa após 100 ms |
+| LPUART1 | 7 | 1 byte → stream buffer / TX completo | tHilRx / tHilTx |
+| TIM6 | 15 | tick da HAL | — |
+
+As interrupções de erro de protocolo por frame (PEA/PED) ficam desligadas:
+sem outro nó para dar ACK elas disparariam a cada retransmissão (~250 µs).
+TEC/REC e o último código de erro são lidos sob demanda.

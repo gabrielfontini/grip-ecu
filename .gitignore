@@ -1,0 +1,30 @@
+# STM32CubeIDE / linha de comando
+firmware/*/Debug/
+firmware/*/Release/
+firmware/*/build/
+*.launch
+
+# testes de host
+tests/test_firmware
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# planta: CSV grandes ficam fora até serem escolhidos como evidência
+# (remova esta linha para versionar um ensaio específico)
+# ensaios/*.csv
+
+# painel legado
+simulador/node_modules/
+simulador/dist/
+simulador/.next/
+simulador/.vinext/
+simulador/.wrangler/
+simulador/venv/
+
+/tmp/
+*.log
+!ensaios/*.log

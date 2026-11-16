@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Projeto SE2 — M1: Modelagem e análise preliminar</title>
+<style>
+  @page { size: A4; margin: 15mm 14mm 16mm 14mm; }
+  :root { --ink:#1f2933; --muted:#52606d; --line:#cbd2d9; --head:#e8eef6; --warn:#b42318; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: "DejaVu Sans", Arial, sans-serif; color: var(--ink); background:#fff;
+         font-size: 9.6pt; line-height: 1.42; margin: 0; }
+  h1 { font-size: 17pt; margin: 0 0 2mm; }
+  h2 { font-size: 12.5pt; margin: 7mm 0 2mm; padding-bottom: 1mm; border-bottom: 1.5px solid var(--ink);
+       break-after: avoid; }
+  h3 { font-size: 10.5pt; margin: 4.5mm 0 1.5mm; break-after: avoid; }
+  p { margin: 1.2mm 0 2mm; text-align: justify; }
+  ul { margin: 1mm 0 2mm 5mm; padding-left: 3mm; }
+  li { margin: 0.6mm 0; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8.6pt; background:#f3f4f6;
+         padding: 0 2px; border-radius: 2px; }
+  table { border-collapse: collapse; width: 100%; margin: 2mm 0 3mm; font-size: 8.4pt;
+          break-inside: auto; }
+  th, td { border: 0.6px solid var(--line); padding: 1.1mm 1.6mm; vertical-align: top; text-align: left; }
+  th { background: var(--head); font-weight: bold; }
+  tr { break-inside: avoid; }
+  td.n, th.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .bad { color: var(--warn); font-weight: bold; }
+  .ok { color: #1a7f37; font-weight: bold; }
+  figure { margin: 3mm 0 4mm; break-inside: avoid; }
+  figure svg { width: 100%; height: auto; display: block; border: 0.6px solid var(--line); }
+  figcaption { font-size: 8.4pt; color: var(--muted); margin-top: 1.2mm; }
+  .cover { border-bottom: 2px solid var(--ink); padding-bottom: 3mm; margin-bottom: 3mm; }
+  .meta { display: grid; grid-template-columns: 34mm 1fr; gap: 0.6mm 3mm; font-size: 9pt; margin-top: 2mm; }
+  .meta b { color: var(--muted); font-weight: normal; }
+  .box { border: 0.8px solid var(--line); border-left: 3px solid var(--ink); padding: 2mm 3mm;
+         margin: 2mm 0 3mm; background: #f8fafc; break-inside: avoid; }
+  .box.warn { border-left-color: var(--warn); background: #fff7f5; }
+  .formula { font-family: "DejaVu Sans Mono", monospace; font-size: 9pt; text-align: center; margin: 2mm 0; }
+  .pb { break-before: page; }
+  .small { font-size: 8.4pt; color: var(--muted); }
+  .toc { columns: 2; font-size: 9pt; margin: 2mm 0; }
+  .toc div { margin: 0.4mm 0; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="small">Sistemas Embarcados 2 — Engenharia Eletrônica · Projeto da disciplina</div>
+  <h1>Marco M1 — Modelagem e análise preliminar</h1>
+  <div style="font-size:11pt">ECU de controle de tração com FreeRTOS — planta veicular virtual em malha fechada por CAN (HIL)</div>
+  <div class="meta">
+    <b>Integrante</b><span>Gabriel Fontini Ferreira</span>
+    <b>Placa / RTOS</b><span>NUCLEO-G431RB (STM32G431RB, 170 MHz) · FreeRTOS 10.3.1 / CMSIS-RTOS v2</span>
+    <b>Repositório</b><span>github.com/gabrielfontini/grip-ecu — tag <code>m1</code></span>
+    <b>Data</b><span>16/11/2026</span>
+    <b>Fontes deste PDF</b><span><code>modelo/diagramas.py</code> (diagramas), <code>analise/rta.py</code> e
+      <code>analise/planilha_rta_m1.xlsx</code> (RTA), <code>docs/m1/</code> (texto) — regerar com <code>make m1</code></span>
+  </div>
+</div>
+
+<div class="toc">
+  <div>1. Escopo e identificadores</div>
+  <div>2. SysML: requisitos e estrutura</div>
+  <div>3. Comportamento: estados e sequência com ISR</div>
+  <div>4. Arquitetura de tarefas e objetos do núcleo</div>
+  <div>5. RTA preliminar</div>
+  <div>6. Plano de verificação</div>
+  <div>7. Pendências e riscos para o M2</div>
+  <div>Anexo A. Rastreabilidade R1–R11</div>
+</div>
+
+<h2>1. Escopo e identificadores</h2>
+<p>A ECU lê as velocidades das rodas (HRW, EBC2) e a demanda do motor (EEC1) pela CAN a 500 kbit/s (subconjunto
+SAE J1939), calcula o escorregamento (slip) das rodas motrizes e envia ao motor um limite de torque TSC1. A planta
+virtual (Python, PC) fecha a malha pelo adaptador C3CAN; um canal de supervisão HIL pela VCP do ST-LINK traz
+diagnóstico e medições temporais. Os identificadores abaixo são os da proposta M0 e são usados em todo o modelo,
+no código e nos ensaios.</p>
+<table>
+  <tr><th>ID</th><th>Requisito temporal</th><th>Tipo</th><th class="n">T / Tmin</th><th class="n">D</th><th>Classe</th><th>Consequência física de perder o prazo</th></tr>
+  <tr><td>RT1</td><td>Tratar quadro CAN de roda</td><td>esporádico</td><td class="n">2,5 ms</td><td class="n">2,5 ms</td><td>firm</td><td>fila CAN enche; slip calculado com dado velho</td></tr>
+  <tr><td>RT2</td><td>Calcular slip e limite de torque</td><td>periódico</td><td class="n">5 ms</td><td class="n">5 ms</td><td>hard</td><td>roda sai do pico de aderência → patinação, pneu &gt; 140 °C</td></tr>
+  <tr><td>RT3</td><td>Enviar TSC1 ao motor</td><td>periódico</td><td class="n">10 ms</td><td class="n">10 ms</td><td>hard</td><td>sem TSC1 por &gt; 100 ms a planta libera o torque</td></tr>
+  <tr><td>RT4</td><td>B1 ou bus-off → torque seguro</td><td>esporádico</td><td class="n">20 ms</td><td class="n">5 ms</td><td>hard</td><td>torque aplicado depois de inibição ou perda da rede</td></tr>
+  <tr><td>RT5</td><td>Roda sem dados &gt; 50 ms → 0 %</td><td>periódico</td><td class="n">20 ms</td><td class="n">20 ms</td><td>hard</td><td>controle atua com velocidade congelada</td></tr>
+</table>
+<p class="small">Funcionais Must: F1 ler HRW/EEC1 · F2 limitar torque por slip (entra 12 %, sai 8 %, retenção 150 ms) · F3 enviar
+TSC1 · F4 fail-safe → 0 % · F5 planta própria. Piso técnico R1–R11 conforme o enunciado (Anexo A). Única alteração
+desde o M0: o adaptador USB-CAN de bancada passou do USBtin para o C3CAN (ESP32-C3, SLCAN, projeto próprio), com a
+mesma função e o mesmo bitrate; nenhum requisito muda.</p>
+
+<h2>2. SysML: requisitos e estrutura</h2>
+<h3>2.1 Diagrama de requisitos</h3>
+<p>O requisito raiz <i>TCS</i> contém os cinco requisitos temporais, o grupo funcional F1–F5 e o piso R1–R11. Cada
+RT tem o bloco (tarefa/ISR) que o satisfaz e o caso de teste que o verifica; os casos E0–E9 são os do plano da seção 6.</p>
+<figure>{{SVG:01_req}}<figcaption>Figura 1 — Diagrama de requisitos (req) com «satisfy» e «verify».</figcaption></figure>
+
+<h3>2.2 Definição de blocos (BDD)</h3>
+<figure>{{SVG:02_bdd}}<figcaption>Figura 2 — BDD: hardware de bancada, planta no PC e decomposição do firmware em módulos com interface própria (<code>Inc/*.h</code>).</figcaption></figure>
+<p>O firmware é alocado ao microcontrolador e dividido em módulos sem dependência circular: os drivers
+(<code>CanDriver</code>, <code>HilUartDriver</code>) só conhecem HAL e FreeRTOS; os codecs (<code>J1939Codec</code>,
+<code>HilProtocol</code>) e a lei de controle (<code>TractionControl</code>) são C puro e rodam também nos testes de
+host (<code>tests/test_firmware.c</code>); <code>TractionEcu</code> cria tarefas e objetos do núcleo e é o único que
+conhece todos os outros.</p>
+
+<h3>2.3 Blocos internos (IBD)</h3>
+<figure>{{SVG:03_ibd}}<figcaption>Figura 3 — IBD: portas, conectores e itemFlows. Cadeia de controle pela CAN; supervisão HIL pela VCP; B1 pela EXTI; três GPIO de trace para o analisador lógico.</figcaption></figure>
+
+<h3>2.4 Alocação de funções a tarefas</h3>
+<p>Critérios usados: (i) trabalho disparado por hardware fica na ISR só o mínimo e o resto é adiado para uma tarefa;
+(ii) funções com o mesmo período e precedência fixa podem ficar juntas, funções com prazos diferentes ficam separadas;
+(iii) acesso a um periférico compartilhado fica em uma única tarefa gatekeeper; (iv) trabalho longo e não crítico
+(diagnóstico) fica na menor prioridade para não interferir.</p>
+<table>
+  <tr><th>Função</th><th>Req.</th><th>Alocada a</th><th>Ativação</th><th>Motivo da alocação</th></tr>
+  <tr><td>Capturar quadro CAN (FIFO RX, timestamp TIM2)</td><td>RT1, F1</td><td>ISR FDCAN1_IT0</td><td>IRQ RF0N</td><td>FIFO de hardware tem só 3 posições: esvaziar na ISR e enfileirar</td></tr>
+  <tr><td>Decodificar J1939 e atualizar estado</td><td>RT1, F1</td><td>tCanRx</td><td>fila</td><td>menor prazo (2,5 ms) → maior prioridade; decodificação fora da ISR</td></tr>
+  <tr><td>Filtrar velocidades (α = 0,35)</td><td>RT2</td><td>tEstimator</td><td>5 ms</td><td>mesmo período do controle; precedência pela prioridade (8 &gt; 7); C medido à parte e estimador trocável sem mexer no controle</td></tr>
+  <tr><td>Calcular slip e limite de torque (PI)</td><td>RT2, F2</td><td>tTractionCtrl</td><td>5 ms</td><td>lei de controle hard; publica em mailbox de 1 posição</td></tr>
+  <tr><td>Retenção mínima de 150 ms</td><td>F2, R7</td><td>tmSlipHold (Tmr Svc)</td><td>one-shot</td><td>temporização sem tarefa extra nem contagem manual de ciclos</td></tr>
+  <tr><td>Enviar TSC1 e status 0xFF20</td><td>RT3, F3</td><td>tCanTx</td><td>10 ms</td><td>gatekeeper do FDCAN TX (R6): espera de FIFO não bloqueia o controle</td></tr>
+  <tr><td>Botão B1 (inibição manual)</td><td>RT4, R3</td><td>ISR EXTI15_10 → tSafety</td><td>notificação</td><td>evento esporádico de hardware da placa; debounce na tarefa</td></tr>
+  <tr><td>Bus-off e religamento após 100 ms</td><td>RT4, F4</td><td>ISR FDCAN1_IT1 → tSafety</td><td>notificação</td><td>ISR marca o estado; espera e religamento fora da ISR</td></tr>
+  <tr><td>Idade dos dados de roda (&gt; 50 ms)</td><td>RT5, F4</td><td>tSafety</td><td>timeout 20 ms</td><td>supervisão independente da chegada de quadros</td></tr>
+  <tr><td>Bytes da VCP → mensagem HIL</td><td>HIL</td><td>ISR LPUART1 → tHilRx</td><td>stream buffer</td><td>bytes sem fronteira; parser ressíncrono fora da ISR</td></tr>
+  <tr><td>Troca estado/comando com a planta</td><td>HIL</td><td>tHilCtrl</td><td>10 ms</td><td>mesma taxa da planta</td></tr>
+  <tr><td>Transmitir pela VCP</td><td>HIL, R6</td><td>tHilTx</td><td>fila</td><td>gatekeeper da LPUART1 TX</td></tr>
+  <tr><td>WCET, jitter, pilhas, heap, CPU</td><td>R8, R10</td><td>tDiagnostics</td><td>1 s</td><td>trabalho longo (suspende o scheduler) na menor prioridade</td></tr>
+</table>
+
+<h2>3. Comportamento: estados e sequência com ISR</h2>
+<h3>3.1 Máquina de estados de tTractionCtrl</h3>
+<figure>{{SVG:04_stm_tTractionCtrl}}<figcaption>Figura 4 — À esquerda o modo do controlador (<code>TractionControl_Step</code>); à direita o ciclo da tarefa no núcleo.</figcaption></figure>
+<p>A histerese 12 %/8 % evita oscilar entre <i>Inativo</i> e <i>Intervindo</i>. A saída exige duas condições:
+slip ≤ 8 % <b>e</b> <code>SLIP_HOLD</code> limpo, o que só acontece 150 ms depois do último ciclo com slip ≥ 12 %
+(o timer é reiniciado a cada ciclo nessa condição). <i>FailSafe</i> tem prioridade sobre os demais estados e é
+avaliado primeiro no passo; a guarda <code>G_fs</code> combina a idade do dado de roda (lida sob mutex) com dois
+bits do event group escritos por tSafety e pela ISR de erro do FDCAN.</p>
+
+<h3>3.2 Máquina de estados de tSafety</h3>
+<figure>{{SVG:05_stm_tSafety}}<figcaption>Figura 5 — tSafety com três regiões ortogonais avaliadas em cada ativação.</figcaption></figure>
+<p>A tarefa acorda por notificação (B1 ou erro CAN, ambos enviados por ISR com <code>xTaskNotifyFromISR</code>) ou
+pelo timeout de 20 ms, que garante a supervisão de RT5 mesmo sem eventos. Os estados de cada região são guardados
+em bits do event group, que é o que as outras tarefas leem.</p>
+
+<h3>3.3 Máquina de estados do parser HIL (tHilRx)</h3>
+<figure>{{SVG:06_stm_tHilRx}}<figcaption>Figura 6 — Parser byte a byte do protocolo HIL (CRC-16/CCITT-FALSE). Qualquer erro volta à busca do SOF.</figcaption></figure>
+
+<h3>3.4 Sequência da cadeia principal, com a ISR</h3>
+<figure>{{SVG:07_sd_cadeia_principal}}<figcaption>Figura 7 — HRW chega → ISR FDCAN1 → fila → tCanRx → estado → tEstimator → tTractionCtrl → mailbox → tCanTx → TSC1.</figcaption></figure>
+<p>A ISR só copia os quadros da FIFO de hardware, marca o tempo (TIM2, 1 µs), sobe PA8 quando é HRW/EBC2 e chama
+<code>xQueueSendFromISR</code>; a decodificação J1939 e o acesso ao estado compartilhado ficam em tCanRx.
+O controle não é disparado pelo quadro: ele amostra o estado a cada 5 ms. Por isso a latência fim a fim tem uma
+espera de até um período entre tCanRx e tTractionCtrl, e outra de até 10 ms entre o mailbox e tCanTx; os dois
+termos aparecem na análise da cadeia (seção 5.4). PA8 desce no fim do controle, então o pulso no analisador é a
+latência ISR → comando pronto, e o mesmo valor é medido por TIM2 e enviado na mensagem HIL 0x83.</p>
+
+<h3>3.5 Sequência do evento esporádico B1</h3>
+<figure>{{SVG:08_sd_evento_B1}}<figcaption>Figura 8 — B1 (EXTI) → notificação → tSafety → event group → tTractionCtrl → TSC1 0 %.</figcaption></figure>
+
+<h2>4. Arquitetura de tarefas e objetos do núcleo</h2>
+<p>Escalonamento preemptivo por prioridade fixa, tick de 1 kHz, time slicing desligado. Periódicas usam
+<code>vTaskDelayUntil</code> (R2); as dirigidas a evento bloqueiam em fila, stream buffer ou notificação, nunca em
+espera ocupada. Prioridades por <b>Deadline Monotonic</b>: D crescente 2,5 → 5 → 10 → 1000 ms.</p>
+<table>
+  <tr><th class="n">Prio</th><th>Tarefa</th><th>Tipo</th><th class="n">T/Tmin</th><th class="n">D</th><th class="n">C estimado</th><th class="n">Pilha [palavras]</th><th>Recursos usados</th><th>Classe</th></tr>
+  {{TASK_ROWS}}
+</table>
+<p class="small">Desempates com o mesmo D: tSafety &gt; tEstimator &gt; tTractionCtrl (falha de segurança é a consequência
+mais grave; estimador antes do controle para respeitar a precedência no mesmo tick); tCanTx &gt; tarefas HIL (TSC1 é
+hard, telemetria é soft). As tarefas HIL entram na RTA mas não contam para o mínimo de R1 (seis tarefas de aplicação:
+tCanRx, tSafety, tEstimator, tTractionCtrl, tCanTx, tDiagnostics). <code>tBootstrap</code> inicializa UART/FDCAN com o
+scheduler já rodando e se autodestrói.</p>
+
+<h3>4.1 Objetos do núcleo e justificativa da escolha (R4, R5, R6, R7)</h3>
+<table>
+  <tr><th>Objeto</th><th>Tipo</th><th>Produtor → consumidor</th><th>Por que esse objeto</th></tr>
+  <tr><td><code>can_rx_queue</code></td><td>fila 32 × <code>EcuCanFrame</code></td><td>ISR FDCAN1 → tCanRx</td><td>desacopla a ISR curta da decodificação; preserva a ordem e todos os quadros</td></tr>
+  <tr><td><code>state_mutex</code></td><td>mutex (herança de prioridade)</td><td>tCanRx, tSafety, tEstimator, tTractionCtrl, tHilCtrl</td><td>estado do veículo compartilhado; seções só copiam estruturas; <code>take</code> com timeout de 1 ms</td></tr>
+  <tr><td><code>control_mailbox</code>, <code>hil_control_mailbox</code></td><td>fila de 1 com <code>xQueueOverwrite</code></td><td>tTractionCtrl → tCanTx / tHilCtrl</td><td>o consumidor só precisa do comando mais recente; nunca bloqueia o produtor</td></tr>
+  <tr><td><code>hil_rx_stream</code></td><td>stream buffer 256 B</td><td>ISR LPUART1 → tHilRx</td><td>bytes sem fronteira de mensagem, um produtor e um consumidor</td></tr>
+  <tr><td><code>hil_plant_queue</code> / <code>hil_tx_queue</code></td><td>filas 4 / 8</td><td>tHilRx → tHilCtrl; várias → tHilTx</td><td>ao lotar descarta o mais antigo e conta a perda</td></tr>
+  <tr><td><code>ecu.events</code></td><td>event group</td><td>todas, ISR FDCAN1_IT1</td><td>estado do sistema (TC ativo, retenção, inibição, dados vencidos, bus-off) lido por várias tarefas sem consumir</td></tr>
+  <tr><td>notificações de tarefa</td><td><code>xTaskNotifyFromISR</code>, <code>vTaskNotifyGiveFromISR</code></td><td>B1, erro FDCAN → tSafety; TX completo → tCanTx/tHilTx</td><td>receptor único e conhecido: mais leve que semáforo binário; bits distinguem a causa</td></tr>
+  <tr><td><code>tmSlipHold</code></td><td>timer one-shot 150 ms</td><td>tTractionCtrl reinicia; callback limpa <code>SLIP_HOLD</code></td><td>retenção mínima da intervenção (R7)</td></tr>
+</table>
+<p>Regras de projeto: nenhuma transmissão acontece com o mutex tomado; FDCAN e UART esperam conclusão por
+notificação com timeout (sem espera ocupada, R9); ISRs só usam API <code>FromISR</code> e terminam com
+<code>portYIELD_FROM_ISR</code>.</p>
+
+<h3>4.2 ISRs</h3>
+<table>
+  <tr><th>ISR</th><th class="n">NVIC</th><th>Trabalho na ISR</th><th>Trabalho adiado</th></tr>
+  <tr><td>EXTI15_10 (B1, PC13)</td><td class="n">5</td><td>timestamp TIM2 + <code>xTaskNotifyFromISR</code></td><td>tSafety: debounce, inibição, latência</td></tr>
+  <tr><td>FDCAN1_IT0 (RX FIFO0, TX completo)</td><td class="n">6</td><td>esvazia a FIFO (3), timestamp, PA8/PB10, fila; notifica tCanTx</td><td>tCanRx / tCanTx</td></tr>
+  <tr><td>FDCAN1_IT1 (warning/passive/bus-off)</td><td class="n">7</td><td>lê PSR, marca bus-off, event group + notificação</td><td>tSafety: religa após 100 ms</td></tr>
+  <tr><td>LPUART1</td><td class="n">7</td><td>1 byte → stream buffer / TX completo</td><td>tHilRx / tHilTx</td></tr>
+  <tr><td>TIM6 (HAL) · SysTick (FreeRTOS)</td><td class="n">15</td><td>ticks</td><td>—</td></tr>
+</table>
+<p class="small">Todas as ISRs que chamam a API do FreeRTOS têm prioridade numérica ≥ <code>configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY</code> = 5.
+As interrupções de erro de protocolo por quadro ficam desligadas (sem nó para dar ACK elas disparariam a cada ~250 µs); TEC/REC são lidos sob demanda.</p>
+
+<h3>4.3 Dimensionamento de filas e memória (R5, R8)</h3>
+<table>
+  <tr><th>Objeto</th><th class="n">Tamanho</th><th>Cálculo</th><th>Contador de perdas</th></tr>
+  <tr><td>FIFO FDCAN de hardware</td><td class="n">3 quadros</td><td>limite do periférico</td><td><code>rx_hardware_losses</code></td></tr>
+  <tr><td><code>can_rx_queue</code></td><td class="n">32 quadros</td><td>110 quadros/s nominais; bloqueio pessimista de 50 ms / Tmin 2,5 ms = 20 + rajada de 2 = 22 → 32</td><td><code>rx_queue_overruns</code></td></tr>
+  <tr><td><code>hil_rx_stream</code></td><td class="n">256 B</td><td>11 520 B/s × 20 ms de bloqueio = 231 B</td><td><code>rx_dropped_bytes</code></td></tr>
+  <tr><td><code>hil_plant_queue</code></td><td class="n">4</td><td>quatro períodos de 10 ms</td><td><code>hil_message_losses</code></td></tr>
+  <tr><td><code>hil_tx_queue</code></td><td class="n">8</td><td>0x81 a cada 10 ms + 3 de diagnóstico + folga</td><td><code>hil_message_losses</code></td></tr>
+</table>
+<p><code>heap_4</code> com 16 KiB (objetos criados uma vez na inicialização, sem <code>free</code> em operação, então
+não há fragmentação; o <code>heap_4</code> foi escolhido pelo <code>xPortGetMinimumEverFreeHeapSize</code>).
+Orçamento: pilhas 7 680 B + tBootstrap 512 B + TCBs ≈ 1 000 B + armazenamento de filas ≈ 1 600 B + estruturas ≈ 900 B
+→ ≈ 11,7 KiB, margem ≈ 4,6 KiB. Idle e Tmr Svc usam buffers estáticos. Hooks de malloc e de estouro de pilha
+(método 2) levam ao estado fatal. A margem de pilha é medida por <code>uxTaskGetStackHighWaterMark</code> de
+todas as tarefas (mensagem 0x82); critério na seção 6.</p>
+
+<h2>5. RTA preliminar</h2>
+<h3>5.1 Modelo e premissas</h3>
+<p>Prioridade fixa preemptiva, com bloqueio <i>B</i>, auto-suspensão <i>S</i> (tempo em que a tarefa espera
+hardware sem usar CPU) e o jitter <i>J<sub>h</sub> = S<sub>h</sub></i> que uma tarefa que se suspende impõe às de
+menor prioridade. As ISRs entram como itens de prioridade máxima (só C e T).</p>
+<div class="formula">R<sub>i</sub><sup>(n+1)</sup> = C<sub>i</sub> + B<sub>i</sub> + S<sub>i</sub> + Σ<sub>h ∈ hp(i)</sub> ⌈(R<sub>i</sub><sup>(n)</sup> + J<sub>h</sub>) / T<sub>h</sub>⌉ · C<sub>h</sub></div>
+<ul>
+  <li><b>C</b> são orçamentos (estimativa com margem sobre o código em <code>-O0</code>), não medições; serão
+      trocados pelo máximo medido por DWT no M2.</li>
+  <li><b>B = 50 µs</b> cobre a maior seção sob <code>state_mutex</code> (cópia de estruturas) e a suspensão do
+      scheduler em <code>uxTaskGetSystemState</code> (tDiagnostics), que bloqueia até as tarefas mais prioritárias.
+      Com herança de prioridade, cada tarefa sofre no máximo um bloqueio por recurso de menor prioridade.</li>
+  <li><b>S de tCanTx</b> = 2 envios × 2 ms de timeout, caso a FIFO TX esteja cheia (sem ACK); em operação normal é 0.</li>
+  <li><b>S de tHilTx</b> = tempo de linha a 115 200 bit/s: a mensagem 0x81 (24 B) pode ficar atrás de 0x82 + 0x83 + 0x84
+      (72 + 72 + 38 B) que saem juntas a cada 1 s → {{HILTX_S}}.</li>
+  <li>LPUART1 modelada com a linha saturada nos dois sentidos (11 520 B/s, uma IRQ por byte), o que é pessimista.</li>
+  <li>EXTI de B1: até 10 bordas de bounce por acionamento, acionamentos ≥ 100 ms.</li>
+</ul>
+
+<h3>5.2 Resultado</h3>
+<table>
+  <tr><th>Item</th><th class="n">Prio</th><th class="n">T [µs]</th><th class="n">D [µs]</th><th class="n">C [µs]</th><th class="n">B [µs]</th><th class="n">S [µs]</th><th class="n">U</th><th class="n">R [µs]</th><th>R ≤ D</th><th class="n">Folga [µs]</th></tr>
+  {{RTA_ROWS}}
+</table>
+<p>Utilização prevista: ISRs {{U_ISR}}, tarefas {{U_TASKS}}, total {{U_TOTAL}}. Todas as iterações convergiram
+(≤ 5 passos). A planilha <code>analise/planilha_rta_m1.xlsx</code> tem as mesmas fórmulas (colunas R0…R10 com
+<code>SUMPRODUCT(ROUNDUP(…))</code>) e recalcula ao alterar C, T, B ou S; o script <code>analise/rta.py</code> gera a
+planilha e confere os valores.</p>
+
+<h3>5.3 Achados da análise</h3>
+<div class="box warn"><b>tHilTx não cumpre D = 10 ms no projeto atual</b> (R = {{HILTX_R}}). A causa não é CPU:
+é o tempo de linha da VCP quando as três mensagens de diagnóstico (182 B ≈ 15,8 ms) saem na mesma janela que a 0x81.
+É uma tarefa soft (a planta só conta atrasos &gt; 15 ms e entra em timeout em 100 ms), mas o requisito tem de valer.
+<b>Ação para o M2:</b> tDiagnostics passa a enviar 0x82, 0x83 e 0x84 em janelas de 10 ms diferentes. Com isso
+S cai para {{HILTX_S_M2}} e R = {{HILTX_R_M2}} no cenário pessimista (FIFO CAN cheia); o prazo de tHilTx será
+revisado para 15 ms (limite de atraso que a planta tolera sem contar falha) ou a VCP sobe para 230 400 bit/s,
+o que for confirmado na medição.</div>
+<ul>
+  <li>As tarefas hard (tCanRx, tSafety, tEstimator, tTractionCtrl, tCanTx) têm folga ≥ 2,2 ms, mesmo com o tCanTx
+      esperando o timeout da FIFO. Com C 4× maior em tCanRx, tSafety, tEstimator e tTractionCtrl as quatro ainda
+      cumprem o prazo (R ≤ 2,4 ms); tCanTx é a mais sensível, por causa do termo de auto-suspensão.</li>
+  <li>A interferência das ISRs (≈ 8 %) é dominada pela LPUART1 com uma IRQ por byte; se a medição confirmar o peso,
+      a recepção passa para DMA circular com IDLE.</li>
+  <li>Bounce de B1: cada borda pode acordar tSafety. A hipótese Tmin = 20 ms será validada contando ativações por
+      acionamento (ensaio E7); se falhar, a ISR desabilita a EXTI por 100 ms.</li>
+</ul>
+
+<h3>5.4 Cadeias fim a fim</h3>
+<table>
+  <tr><th>Parcela da cadeia HRW → TSC1 no barramento (pior caso)</th><th class="n">µs</th></tr>
+  {{CHAIN_ROWS}}
+</table>
+<p>A parte ISR → fim do controle vale até {{E2E}} (medida na placa como <code>e2e_latency_us_max</code>, 0x83, e
+pelo pulso de PA8). O caminho B1 → TSC1 0 % soma R(tSafety) + 5 ms + R(tTractionCtrl) + 10 ms + R(tCanTx sem
+timeout) + 320 µs ≈ 18,2 ms; o prazo de RT4 (5 ms) vale para a reação da tSafety, e o torque efetivo cai no próximo
+TSC1, bem abaixo dos 100 ms em que a planta perde o limite.</p>
+
+<h2>6. Plano de verificação</h2>
+<p>Condições comuns: firmware na tag do marco, compilado com a mesma otimização usada na RTA (<code>-O0 -g3</code>,
+igual ao Debug do CubeIDE; registrar se mudar), C3CAN a 500 kbit/s, planta com CSV a 100 Hz
+(<code>run_dashboard.py --csv</code>), VCP conectada para as mensagens 0x81–0x84. Cada ensaio registra commit,
+cenário, duração e número de amostras em <code>ensaios/</code>. WCET = máximo de DWT em ≥ 10 000 ativações no pior
+cenário (E8), confirmado no analisador lógico para tTractionCtrl (PB5) e para a ISR FDCAN (PB10).</p>
+<table>
+  <tr><th>Req.</th><th>O que medir</th><th>Método e instrumento</th><th>Critério de aceitação</th><th>Ensaio</th></tr>
+  <tr><td>RT1</td><td>R de tCanRx; perdas de quadros</td><td>DWT (<code>wcet_us</code>, 0x83) + contadores <code>rx_queue_overruns</code>, <code>rx_hardware_losses</code> (0x82); carga extra com <code>cangen -g 2</code></td><td>R medido ≤ 260 µs (analítico) ≤ 2,5 ms; perdas = 0 em 10 min</td><td>E5</td></tr>
+  <tr><td>RT2</td><td>R e jitter de tTractionCtrl; prazos perdidos</td><td>DWT + <code>release_jitter_us</code> (TIM2) na 0x83; PB5 no analisador lógico (≥ 1 000 pulsos); <code>control_deadline_misses</code></td><td>jitter + R ≤ 5 ms; R medido ≤ 670 µs; misses = 0</td><td>E2, E8</td></tr>
+  <tr><td>RT3</td><td>período do TSC1</td><td><code>release_jitter_us</code> de tCanTx (placa) + <code>candump -td</code> no PC (secundário: inclui jitter do USB); contador de TSC1 atrasados da planta</td><td>jitter de liberação ≤ 1 ms; nenhum intervalo &gt; 15 ms no candump; atrasos da planta = 0</td><td>E1, E8</td></tr>
+  <tr><td>RT4</td><td>latência B1 → tSafety; bus-off → 0 %</td><td><code>button_latency_us_max</code> (TIM2, 0x82) e analisador em PC13 × quadro TSC1 decodificado em PA12; curto momentâneo CANH–CANL</td><td>latência ≤ 5 ms; TSC1 0 % em ≤ 18,2 ms; religa após ≥ 100 ms e <code>bus_off_recoveries</code> +1</td><td>E7, E4</td></tr>
+  <tr><td>RT5</td><td>tempo até 0 % sem roda</td><td><code>tools/c3can_down.sh</code> derruba a CAN; timestamp do último HRW (candump) × flag <code>SENSOR_STALE</code> e limite 0 % na 0x81 (CSV)</td><td>0 % em ≤ 50 + 20 ms (+ 10 ms do TSC1)</td><td>E3</td></tr>
+  <tr><td>R2</td><td>jitter de ativação de todas as periódicas</td><td><code>release_jitter_us[]</code> (0x83), 10 min em E8</td><td>jitter ≤ D − R analítico para cada tarefa</td><td>E8</td></tr>
+  <tr><td>R5</td><td>dimensionamento das filas</td><td>contadores de perda (0x82) sob rajada e com tDiagnostics no pior caso</td><td>perdas = 0 ou explicadas pelo cálculo</td><td>E5, E6</td></tr>
+  <tr><td>R6, R11</td><td>bloqueio B real</td><td>DWT em volta da maior seção sob mutex e de <code>uxTaskGetSystemState</code></td><td>B medido ≤ 50 µs; senão a RTA é refeita</td><td>E8</td></tr>
+  <tr><td>R7</td><td>retenção de 150 ms</td><td>CSV slip × limite TSC1 no degrau de μ</td><td>intervenção dura ≥ 150 ms após o último slip ≥ 12 %</td><td>E2</td></tr>
+  <tr><td>R8</td><td>margem de pilha e heap</td><td><code>stack_high_water[]</code> e <code>minimum_free_heap_bytes</code> (0x82) no pior cenário</td><td>≥ 25 % de pilha livre em todas; heap mínimo ≥ 2 KiB</td><td>E8</td></tr>
+  <tr><td>R9</td><td>driver FDCAN</td><td>teste de fumaça (<code>can_smoke_check.py</code>), testes de host (<code>make test</code>), timeout de envio sem ACK</td><td>4/4 OK, TEC = REC = 0; envio sem ACK retorna em ≤ 2 ms com <code>tx_timeouts</code> +1</td><td>E0, E4</td></tr>
+  <tr><td>R10</td><td>WCET e CPU por tarefa</td><td>DWT (0x83), run-time stats (0x84), PB5/PB10 no analisador</td><td>tabela de WCET com método, nº de amostras e otimização; CPU total ≤ 40 %</td><td>E8</td></tr>
+  <tr><td>R11</td><td>R medido × R analítico</td><td>R medido = máx(wcet_us) desde a ativação; comparar com a planilha</td><td>R medido ≤ R analítico ≤ D para todas as tarefas</td><td>E8</td></tr>
+  <tr><td>Planta</td><td>degradação por prazo perdido</td><td>ramo de teste com <code>CONTROL_PERIOD_MS</code> alto ou laço que trava a CPU</td><td>planta conta TSC1 atrasados e o pneu superaquece (<code>FLAG_TYRE_OVERHEAT</code>)</td><td>E9</td></tr>
+</table>
+<p class="small">Ensaios: E0 camada física CAN · E1 operação sem slip · E2 degrau de baixo μ · E3 perda de HRW · E4 bus-off ·
+E5 rajada na fila CAN · E6 CRC HIL inválido · E7 B1 · E8 carga combinada máxima · E9 prazo perdido proposital
+(roteiro em <code>ensaios/README.md</code>). Situação no M1: testes de host passando (14 da planta + controle, J1939 e
+protocolo HIL em C); ensaios de bancada E0–E9 ficam para o M2/M3.</p>
+
+<h2>7. Pendências e riscos para o M2</h2>
+<ul>
+  <li>Trocar os C orçados pelos medidos (DWT e analisador) e repetir a RTA na mesma planilha.</li>
+  <li>Espalhar as mensagens de diagnóstico (achado de tHilTx) e decidir entre D = 15 ms ou VCP a 230 400 bit/s.</li>
+  <li>Medir B real e o número de ativações de tSafety por acionamento de B1.</li>
+  <li>Se a Planilha RTA fornecida pela disciplina tiver formato próprio, os valores da seção 5.2 são transcritos para ela.</li>
+</ul>
+
+<h2>Anexo A. Rastreabilidade R1–R11 (requisito → modelo → código → teste)</h2>
+<table>
+  <tr><th>ID</th><th>Modelo (este documento)</th><th>Código (<code>firmware/traction_ecu/Core/</code>)</th><th>Teste</th></tr>
+  <tr><td>R1</td><td>§4 tabela de tarefas, DM</td><td><code>Src/traction_ecu.c</code> · <code>TractionEcu_Create</code>, <code>PRIO_*</code></td><td>E8</td></tr>
+  <tr><td>R2</td><td>Fig. 4 (ciclo), §4</td><td><code>vTaskDelayUntil</code>; <code>ecu_diag.c</code> · <code>EcuDiag_RecordRelease</code></td><td>E8 (0x83)</td></tr>
+  <tr><td>R3</td><td>Fig. 5, Fig. 8</td><td><code>BSP_PB_Callback</code> → <code>xTaskNotifyFromISR</code> → <code>SafetyTask</code></td><td>E7</td></tr>
+  <tr><td>R4</td><td>§4.1</td><td>notificações (B1, erro FDCAN, TX completo), event group <code>ecu.events</code></td><td>E4, E7</td></tr>
+  <tr><td>R5</td><td>§4.3, Fig. 7</td><td><code>can_rx_queue</code>, <code>hil_rx_stream</code>, mailboxes; contadores de perda</td><td>E5, E6</td></tr>
+  <tr><td>R6</td><td>§4.1, §5.1 (B)</td><td><code>state_mutex</code>; gatekeepers tCanTx e tHilTx</td><td>E8</td></tr>
+  <tr><td>R7</td><td>Fig. 4</td><td><code>tmSlipHold</code> · <code>SlipHoldTimerCallback</code></td><td>E2</td></tr>
+  <tr><td>R8</td><td>§4.3</td><td><code>FreeRTOSConfig.h</code> (heap_4, hooks); <code>DiagnosticsTask</code></td><td>E8</td></tr>
+  <tr><td>R9</td><td>Fig. 2 (CanDriver), Fig. 5 (bus-off)</td><td><code>Inc/can_driver.h</code>, <code>Src/can_driver.c</code></td><td>E0, E4, E5, <code>make test</code></td></tr>
+  <tr><td>R10</td><td>§6</td><td>DWT/TIM2 em <code>ecu_diag.c</code>; PB10/PB5/PA8; <code>build_runtime_payload</code>; hooks em <code>app_freertos.c</code></td><td>E8</td></tr>
+  <tr><td>R11</td><td>§5</td><td><code>analise/rta.py</code>, <code>analise/planilha_rta_m1.xlsx</code></td><td>E8</td></tr>
+</table>
+
+</body>
+</html>

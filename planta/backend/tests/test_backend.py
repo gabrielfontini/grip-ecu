@@ -1,0 +1,163 @@
+from __future__ import annotations
+
+import struct
+import unittest
+
+from backend.dynamics import (FLAG_ECU_TIMEOUT, FLAG_LOW_MU_EVENT,
+                               FLAG_TYRE_OVERHEAT, LAP_LENGTH_M, VehicleModel,
+                               lap_target)
+from backend.engine import Tsc1Monitor
+from backend import hil_protocol, j1939
+
+
+class J1939Tests(unittest.TestCase):
+    def test_ebc2_encodes_rear_left_driven_wheel(self) -> None:
+        identifier, data = j1939.encode_ebc2([100.0, 100.0, 106.0, 105.0])
+        self.assertEqual(identifier, 0x18FEBF0B)
+        self.assertEqual(j1939.get_pgn(identifier), j1939.PGN_EBC2)
+        front_axle = struct.unpack_from("<H", data)[0] / 256.0
+        rear_left = front_axle + data[4] / 16.0 - 7.8125
+        self.assertAlmostEqual(front_axle, 100.0, places=2)
+        self.assertAlmostEqual(rear_left, 106.0, places=1)
+
+    def test_hrw_carries_all_wheel_speeds_without_relative_saturation(self) -> None:
+        identifier, data = j1939.encode_hrw([100.0, 100.0, 112.0, 111.0])
+        self.assertEqual(identifier, 0x08FE6E0B)
+        self.assertEqual(j1939.get_pgn(identifier), j1939.PGN_HRW)
+        decoded = [value / 256.0 for value in struct.unpack("<4H", data)]
+        self.assertEqual(decoded, [100.0, 100.0, 112.0, 111.0])
+
+    def test_eec1_and_tsc1(self) -> None:
+        identifier, data = j1939.encode_eec1(80.0, 50.0, 1600.0)
+        self.assertEqual(identifier, 0x0CF00400)
+        self.assertEqual(data[1], 205)
+        self.assertEqual(data[2], 175)
+        tsc_id = j1939.build_identifier(3, j1939.PGN_TSC1,
+                                        j1939.SA_ENGINE, j1939.SA_TRACTION_ECU)
+        decoded = j1939.decode_tsc1(tsc_id, bytes((0xC3, 0xFF, 0xFF, 165, 0xFF, 0xFF, 0xFF, 0xFF)))
+        self.assertEqual(decoded, (True, 40.0))
+
+
+class HilTests(unittest.TestCase):
+    def test_round_trip_and_crc_rejection(self) -> None:
+        frame = hil_protocol.encode_plant_state(10.0, 12.0, 75.0, 50.0,
+                                                0.6, 3, 9)
+        parser = hil_protocol.Parser()
+        messages = parser.feed(frame[:5]) + parser.feed(frame[5:])
+        self.assertEqual(len(messages), 1)
+        self.assertEqual(messages[0].message_type, hil_protocol.MSG_PLANT_STATE)
+
+        corrupted = bytearray(frame)
+        corrupted[-1] ^= 1
+        parser = hil_protocol.Parser()
+        self.assertEqual(parser.feed(corrupted), [])
+        self.assertEqual(parser.crc_errors, 1)
+
+    def test_timing_message_layout_matches_firmware(self) -> None:
+        wcet = list(range(10, 19))
+        jitter = list(range(100, 109))
+        payload = struct.pack("<9H9H4I4B2I", *wcet, *jitter, 850, 400, 2, 1,
+                              5, 0, 3, 0x01, 12000, 1)
+        frame = hil_protocol.encode(hil_protocol.MSG_TIMING, 7, payload)
+        message = hil_protocol.Parser().feed(frame)[0]
+        timing = hil_protocol.decode_timing(message)
+        self.assertIsNotNone(timing)
+        self.assertEqual(timing["tasks"][2], {"name": "tTractionCtrl", "wcet_us": 12, "jitter_us": 102})
+        self.assertEqual(timing["e2e_latency_us_max"], 850)
+        self.assertEqual(timing["can_last_error_code"], 3)
+        self.assertTrue(timing["can_error_passive"])
+        self.assertFalse(timing["can_bus_off"])
+        self.assertEqual(timing["control_deadline_misses"], 1)
+
+    def test_runtime_message_layout_matches_firmware(self) -> None:
+        payload = struct.pack("<I9H4H", 1_000_000, 5, 20, 31, 12, 3, 4, 8, 9, 6, 880, 2, 1, 13)
+        message = hil_protocol.Parser().feed(hil_protocol.encode(hil_protocol.MSG_RUNTIME, 1, payload))[0]
+        runtime = hil_protocol.decode_runtime(message)
+        self.assertIsNotNone(runtime)
+        self.assertAlmostEqual(runtime["task_cpu_pct"]["tTractionCtrl"], 3.1)
+        self.assertAlmostEqual(runtime["cpu_load_pct"], 12.0)
+        self.assertEqual(runtime["kernel_task_count"], 13)
+
+    def test_plant_flags_travel_in_plant_state(self) -> None:
+        frame = hil_protocol.encode_plant_state(1.0, 1.0, 0.0, 0.0, 0.2,
+                                                FLAG_LOW_MU_EVENT | FLAG_TYRE_OVERHEAT, 1)
+        message = hil_protocol.Parser().feed(frame)[0]
+        flags = struct.unpack("<5fII", message.payload)[5]
+        self.assertEqual(flags, 0b011)
+
+
+class DynamicsTests(unittest.TestCase):
+    def test_slip_event_activates_virtual_control(self) -> None:
+        model = VehicleModel("formula", "wet_exit")
+        model.autopilot = False
+        model.vehicle_speed_mps = 20.0
+        model.inject_slip(1.0)
+        for _ in range(80):
+            model.step(0.01)
+        snapshot = model.snapshot()
+        self.assertTrue(snapshot["control_active"])
+        self.assertLess(snapshot["torque_limit_pct"], snapshot["throttle_pct"])
+        self.assertGreater(snapshot["wheels"][2]["slip_pct"], 12.0)
+
+    def test_tsc1_limit_caps_torque_instead_of_scaling_it(self) -> None:
+        model = VehicleModel("formula", "launch")
+        model.autopilot = False
+        model.throttle_pct = 60.0
+        model.step(0.01, external_torque_limit=100.0)
+        self.assertAlmostEqual(model.actual_torque_pct, 60.0)
+        model.step(0.01, external_torque_limit=40.0, external_active=True)
+        self.assertAlmostEqual(model.actual_torque_pct, 40.0)
+
+    def test_uncontrolled_wheelspin_overheats_tyres(self) -> None:
+        controlled = VehicleModel("formula", "wet_exit")
+        uncontrolled = VehicleModel("formula", "wet_exit")
+        for model in (controlled, uncontrolled):
+            model.autopilot = False
+            model.throttle_pct = 100.0
+        for _ in range(1500):
+            controlled.step(0.01)
+            uncontrolled.step(0.01, external_torque_limit=100.0)
+        self.assertFalse(controlled.flags & FLAG_TYRE_OVERHEAT)
+        self.assertTrue(uncontrolled.flags & FLAG_TYRE_OVERHEAT)
+        self.assertGreater(controlled.vehicle_speed_mps, uncontrolled.vehicle_speed_mps)
+
+    def test_ecu_timeout_and_low_mu_flags(self) -> None:
+        model = VehicleModel("formula", "launch")
+        model.inject_slip(0.5)
+        model.step(0.01, external_torque_limit=100.0, ecu_timeout=True)
+        self.assertTrue(model.flags & FLAG_LOW_MU_EVENT)
+        self.assertTrue(model.flags & FLAG_ECU_TIMEOUT)
+
+    def test_autopilot_lap_script(self) -> None:
+        self.assertEqual(lap_target(0.0), (330.0, 0.0))
+        self.assertEqual(lap_target(LAP_LENGTH_M + 1.0), (330.0, 0.0))
+        model = VehicleModel("gt3", "launch")
+        for _ in range(3000):
+            model.step(0.01)
+        self.assertGreater(model.distance_m, 500.0)
+        self.assertLess(abs(model.lateral_g), 4.8)
+
+    def test_all_profiles_remain_finite(self) -> None:
+        for profile in ("formula", "gt3", "rally"):
+            model = VehicleModel(profile, "launch")
+            for _ in range(300):
+                model.step(0.01)
+            snapshot = model.snapshot()
+            self.assertGreaterEqual(snapshot["vehicle_speed_kph"], 0.0)
+            self.assertLessEqual(snapshot["vehicle_speed_kph"], model.profile.max_speed_kph)
+
+
+class Tsc1MonitorTests(unittest.TestCase):
+    def test_late_and_timeout_counting(self) -> None:
+        monitor = Tsc1Monitor()
+        for t in (0.0, 0.010, 0.020, 0.040):      # last gap is 20 ms: late
+            monitor.arrival(t)
+        self.assertEqual(monitor.late, 1)
+        self.assertFalse(monitor.check_timeout(0.100))
+        self.assertTrue(monitor.check_timeout(0.200))
+        self.assertFalse(monitor.check_timeout(0.300))   # same episode
+        self.assertEqual(monitor.timeouts, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

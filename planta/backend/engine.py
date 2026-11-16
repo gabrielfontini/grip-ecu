@@ -1,0 +1,415 @@
+"""100 Hz simulation orchestrator and state shared with the dashboard API."""
+
+from __future__ import annotations
+
+from collections import Counter, deque
+import csv
+from dataclasses import dataclass, asdict
+from pathlib import Path
+import threading
+import time
+from typing import Any, TextIO
+
+from .dynamics import PROFILES, SCENARIOS, VehicleModel, clamp
+from .io_adapters import SerialHilAdapter, SocketCanAdapter
+from . import j1939
+
+STEP_S = 0.010
+HRW_PERIOD_S = 0.020
+EEC1_PERIOD_S = 0.020
+EBC2_PERIOD_S = 0.100
+HIL_PERIOD_S = 0.010
+HISTORY_PERIOD_S = 0.050
+
+TSC1_PERIOD_S = 0.010
+TSC1_LATE_S = 0.015          # 1.5 T: a late command counts as a deadline miss
+TSC1_TIMEOUT_S = 0.100       # plant falls back to driver demand after this
+
+# Classical CAN, 29-bit ID, 8 data bytes: 131 bits + ~10% worst-case stuffing.
+EXT_FRAME_BITS = 144
+BITRATE = 500_000
+
+CSV_FIELDS = (
+    "t_s", "source", "speed_kph", "fl_kph", "fr_kph", "rl_kph", "rr_kph",
+    "slip_rl_pct", "slip_rr_pct", "throttle_pct", "torque_limit_pct",
+    "actual_torque_pct", "tc_active", "plant_flags", "tsc1_age_ms",
+    "tyre_rl_c", "tyre_rr_c", "road_mu",
+)
+
+
+@dataclass
+class Alert:
+    timestamp: float
+    severity: str
+    title: str
+    detail: str
+
+
+class Tsc1Monitor:
+    """Deadline monitor for the ECU command, seen from the plant side."""
+
+    def __init__(self) -> None:
+        self.received = 0
+        self.late = 0
+        self.timeouts = 0
+        self.last_arrival: float | None = None
+        self.max_interval_s = 0.0
+        self.intervals_ms: deque[float] = deque(maxlen=120)
+        self._timed_out = False
+
+    def arrival(self, now: float) -> None:
+        if self.last_arrival is not None:
+            interval = now - self.last_arrival
+            self.intervals_ms.append(interval * 1000.0)
+            self.max_interval_s = max(self.max_interval_s, interval)
+            if interval > TSC1_LATE_S:
+                self.late += 1
+        self.last_arrival = now
+        self.received += 1
+        self._timed_out = False
+
+    def age(self, now: float) -> float:
+        return float("inf") if self.last_arrival is None else now - self.last_arrival
+
+    def check_timeout(self, now: float) -> bool:
+        """True once per timeout episode."""
+        if self.last_arrival is not None and not self._timed_out and \
+                self.age(now) > TSC1_TIMEOUT_S:
+            self._timed_out = True
+            self.timeouts += 1
+            return True
+        return False
+
+    def snapshot(self, now: float) -> dict[str, Any]:
+        age = self.age(now)
+        return {
+            "received": self.received,
+            "late": self.late,
+            "timeouts": self.timeouts,
+            "age_ms": None if age == float("inf") else age * 1000.0,
+            "max_interval_ms": self.max_interval_s * 1000.0,
+            "intervals_ms": list(self.intervals_ms)[-60:],
+        }
+
+
+class SimulationEngine:
+    def __init__(self, can_interface: str | None = None,
+                 serial_port: str | None = None,
+                 csv_path: str | None = None) -> None:
+        self.lock = threading.RLock()
+        self.model = VehicleModel()
+        self.can = SocketCanAdapter(can_interface)
+        self.hil = SerialHilAdapter(serial_port)
+        self.frames: deque[j1939.CanFrame] = deque(maxlen=80)
+        self.frame_counts: Counter[str] = Counter()
+        self._bus_window: deque[tuple[float, str]] = deque()
+        self.alerts: deque[Alert] = deque(maxlen=30)
+        self.history: deque[dict[str, float]] = deque(maxlen=300)
+        self.rx_count = 0
+        self.tx_count = 0
+        self.loss_count = 0
+        self.tsc1 = Tsc1Monitor()
+        self.external_limit = 100.0
+        self.external_active = False
+        self.last_status: dict[str, float | int] = {}
+        self.started_at = time.monotonic()
+        self._thread: threading.Thread | None = None
+        self._stop = threading.Event()
+        self._previous_tc = False
+        self._previous_overheat = False
+        self._no_ecu_reported = False
+        self._next_hrw = self._next_eec1 = self._next_ebc2 = 0.0
+        self._next_hil = self._next_history = self._next_virtual_tsc = 0.0
+        self._csv_file: TextIO | None = None
+        self._csv: Any = None
+        if csv_path:
+            path = Path(csv_path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            self._csv_file = path.open("w", newline="", encoding="utf-8")
+            self._csv = csv.writer(self._csv_file)
+            self._csv.writerow(CSV_FIELDS)
+        self._append_startup_alerts(csv_path)
+
+    @property
+    def hardware(self) -> bool:
+        return self.can.connected
+
+    def _append_startup_alerts(self, csv_path: str | None) -> None:
+        if self.can.error:
+            self._alert("warning", "CAN em modo virtual", self.can.error)
+        if self.hil.error:
+            self._alert("warning", "HIL serial indisponível", self.hil.error)
+        if csv_path:
+            self._alert("info", "Gravando CSV", csv_path)
+        mode = f"SocketCAN {self.can.interface}" if self.hardware else "ECU virtual"
+        self._alert("info", "Sessão pronta", f"Planta a 100 Hz · {mode}.")
+
+    def _alert(self, severity: str, title: str, detail: str) -> None:
+        self.alerts.appendleft(Alert(time.monotonic() - self.started_at,
+                                     severity, title, detail))
+
+    def start(self) -> None:
+        if self._thread and self._thread.is_alive():
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, name="vehicle-model", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread:
+            self._thread.join(timeout=1.0)
+        self.can.close()
+        self.hil.close()
+        if self._csv_file is not None:
+            self._csv_file.close()
+            self._csv_file = None
+
+    # ------------------------------------------------------------------ CAN
+
+    def _record_frame(self, now: float, direction: str, identifier: int,
+                      data: bytes, name: str) -> None:
+        self.frames.appendleft(j1939.CanFrame(identifier, data, name, direction,
+                                              now - self.started_at))
+        self.frame_counts[name] += 1
+        self._bus_window.append((now, name))
+        if direction == "RX":
+            self.rx_count += 1
+        else:
+            self.tx_count += 1
+
+    def _publish(self, now: float, name: str, frame: tuple[int, bytes]) -> None:
+        identifier, data = frame
+        if self.hardware and not self.can.send(identifier, data):
+            self.loss_count += 1
+        self._record_frame(now, "RX", identifier, data, name)
+
+    @staticmethod
+    def _due(now: float, next_time: float, period: float) -> tuple[bool, float]:
+        """Fixed-phase scheduler: keeps the period without cumulative drift."""
+        if now + 1e-4 < next_time:
+            return False, next_time
+        next_time += period
+        if next_time < now:          # fell behind (host stalled): resync
+            next_time = now + period
+        return True, next_time
+
+    def _send_vehicle_can(self, now: float, snapshot: dict[str, Any]) -> None:
+        wheel_speeds = [wheel["speed_kph"] for wheel in snapshot["wheels"]]
+        due, self._next_hrw = self._due(now, self._next_hrw, HRW_PERIOD_S)
+        if due:
+            self._publish(now, "HRW", j1939.encode_hrw(wheel_speeds))
+        due, self._next_eec1 = self._due(now, self._next_eec1, EEC1_PERIOD_S)
+        if due:
+            self._publish(now, "EEC1", j1939.encode_eec1(
+                snapshot["throttle_pct"], snapshot["actual_torque_pct"],
+                snapshot["engine_rpm"]))
+        due, self._next_ebc2 = self._due(now, self._next_ebc2, EBC2_PERIOD_S)
+        if due:
+            self._publish(now, "EBC2", j1939.encode_ebc2(wheel_speeds))
+
+    def _poll_ecu_can(self, now: float) -> None:
+        for identifier, data in self.can.receive(limit=40):
+            tsc1 = j1939.decode_tsc1(identifier, data)
+            if tsc1 is not None:
+                self.external_active, self.external_limit = tsc1
+                self.tsc1.arrival(now)
+                self._record_frame(now, "TX", identifier, data, "TSC1")
+                continue
+            status = j1939.decode_tc_status(identifier, data)
+            if status is not None:
+                self.last_status = status
+                self._record_frame(now, "TX", identifier, data, "TC STAT")
+
+    def _record_virtual_ecu_frames(self, now: float, snapshot: dict[str, Any]) -> None:
+        due, self._next_virtual_tsc = self._due(now, self._next_virtual_tsc, TSC1_PERIOD_S)
+        if not due:
+            return
+        enabled = bool(snapshot["control_active"] or snapshot["failsafe_active"])
+        data = bytearray(b"\xFF" * 8)
+        data[0] = 0xC3 if enabled else 0xC0
+        if enabled:
+            data[3] = int(clamp(round(snapshot["torque_limit_pct"] + 125.0), 0, 250))
+        identifier = j1939.build_identifier(3, j1939.PGN_TSC1,
+                                            j1939.SA_ENGINE, j1939.SA_TRACTION_ECU)
+        self.tsc1.arrival(now)
+        self._record_frame(now, "TX", identifier, bytes(data), "TSC1")
+
+    def _bus_rates(self, now: float) -> tuple[float, dict[str, int]]:
+        """Bus load (%) and frames per second per message over the last 1 s."""
+        while self._bus_window and now - self._bus_window[0][0] > 1.0:
+            self._bus_window.popleft()
+        rates = Counter(name for _, name in self._bus_window)
+        return 100.0 * len(self._bus_window) * EXT_FRAME_BITS / BITRATE, dict(rates)
+
+    # ----------------------------------------------------------------- loop
+
+    def _step(self, now: float) -> None:
+        if self.hardware:
+            self._poll_ecu_can(now)
+            timeout = self.tsc1.age(now) > TSC1_TIMEOUT_S
+            if self.tsc1.check_timeout(now):
+                self._alert("critical", "ECU sem resposta",
+                            "Nenhum TSC1 nos últimos 100 ms: planta usa a "
+                            "demanda do motorista sem limite.")
+            elif self.tsc1.received == 0 and not self._no_ecu_reported and \
+                    now - self.started_at > 1.0:
+                self._no_ecu_reported = True
+                self._alert("critical", "Nenhum TSC1 recebido",
+                            f"A NUCLEO não respondeu em {self.can.interface}. "
+                            "Confira firmware, transceiver e bitrate 500k.")
+            self.model.step(STEP_S, 100.0 if timeout else self.external_limit,
+                            False if timeout else self.external_active,
+                            ecu_timeout=timeout and self.tsc1.received > 0)
+            self.model.control_source = "STM32 TIMEOUT" if timeout else "STM32G431"
+        else:
+            self.model.step(STEP_S)
+
+        snapshot = self.model.snapshot()
+        self._send_vehicle_can(now, snapshot)
+        if not self.hardware and self.model.running:
+            self._record_virtual_ecu_frames(now, snapshot)
+
+        if self.hil.connected:
+            due, self._next_hil = self._due(now, self._next_hil, HIL_PERIOD_S)
+            if due:
+                self.hil.send_plant(snapshot, self.model.sequence)
+        self.hil.poll()
+
+        due, self._next_history = self._due(now, self._next_history, HISTORY_PERIOD_S)
+        if due:
+            self.history.append({
+                "time": snapshot["elapsed_s"],
+                "speed": snapshot["vehicle_speed_kph"],
+                "wheel": max(wheel["speed_kph"] for wheel in snapshot["wheels"]),
+                "slip": max(wheel["slip_pct"] for wheel in snapshot["wheels"]),
+                "torque": snapshot["torque_limit_pct"],
+            })
+        if self._csv is not None and self.model.running:
+            self._write_csv(now, snapshot)
+        self._raise_alerts(snapshot)
+
+    def _write_csv(self, now: float, snapshot: dict[str, Any]) -> None:
+        wheels = snapshot["wheels"]
+        age = self.tsc1.age(now)
+        self._csv.writerow((
+            f"{snapshot['elapsed_s']:.3f}", snapshot["control_source"],
+            f"{snapshot['vehicle_speed_kph']:.3f}",
+            *(f"{wheel['speed_kph']:.3f}" for wheel in wheels),
+            f"{wheels[2]['slip_pct']:.2f}", f"{wheels[3]['slip_pct']:.2f}",
+            f"{snapshot['throttle_pct']:.1f}", f"{snapshot['torque_limit_pct']:.1f}",
+            f"{snapshot['actual_torque_pct']:.1f}", int(snapshot["control_active"]),
+            snapshot["plant_flags"], "" if age == float("inf") else f"{age * 1000.0:.1f}",
+            f"{wheels[2]['temperature_c']:.1f}", f"{wheels[3]['temperature_c']:.1f}",
+            f"{snapshot['road_friction']:.2f}",
+        ))
+
+    def _raise_alerts(self, snapshot: dict[str, Any]) -> None:
+        max_slip = max(wheel["slip_pct"] for wheel in snapshot["wheels"])
+        if self.model.control_active and not self._previous_tc:
+            self._alert("critical", "Controle de tração ativo",
+                        f"Slip chegou a {max_slip:.1f}%; limite TSC1 aplicado.")
+        elif not self.model.control_active and self._previous_tc:
+            self._alert("success", "Tração recuperada",
+                        "Slip retornou abaixo da histerese de 8%.")
+        self._previous_tc = self.model.control_active
+        overheat = snapshot["tyre_overheat"]
+        if overheat and not self._previous_overheat:
+            self._alert("critical", "Falha física: pneu superaquecido",
+                        "Banda de rodagem acima de 140 °C; aderência reduzida 30%.")
+        elif not overheat and self._previous_overheat:
+            self._alert("success", "Pneu recuperado", "Temperatura abaixo de 110 °C.")
+        self._previous_overheat = overheat
+
+    def _run(self) -> None:
+        deadline = time.monotonic()
+        while not self._stop.is_set():
+            with self.lock:
+                self._step(time.monotonic())
+            deadline += STEP_S
+            delay = deadline - time.monotonic()
+            if delay > 0:
+                self._stop.wait(delay)
+            else:
+                deadline = time.monotonic()
+
+    # ------------------------------------------------------------------ API
+
+    def command(self, payload: dict[str, Any]) -> dict[str, Any]:
+        with self.lock:
+            action = payload.get("action", "set")
+            if action == "start":
+                self.model.running = True
+            elif action == "pause":
+                self.model.running = False
+            elif action == "reset":
+                self.model.reset()
+                self.history.clear()
+                self._alert("info", "Sessão reiniciada", "Estado dinâmico e histórico zerados.")
+            elif action == "inject_slip":
+                self.model.inject_slip(float(payload.get("duration_s", 1.8)))
+                self._alert("warning", "Evento esporádico: placa de baixo μ",
+                            "Aderência das rodas motrizes reduzida para 0,20.")
+            if "profile" in payload:
+                self.model.set_profile(str(payload["profile"]))
+                self._alert("info", "Perfil alterado", self.model.profile.name)
+            if "scenario" in payload:
+                self.model.set_scenario(str(payload["scenario"]))
+                self._alert("info", "Cenário carregado", SCENARIOS[self.model.scenario_key]["name"])
+            if any(key in payload for key in ("throttle_pct", "brake_pct", "steering_deg")):
+                self.model.autopilot = False
+            if "autopilot" in payload:
+                self.model.autopilot = bool(payload["autopilot"])
+                if not self.model.autopilot:
+                    self.model.brake_pct = 0.0
+                    self.model.steering_deg = 0.0
+            if "throttle_pct" in payload:
+                self.model.throttle_pct = clamp(float(payload["throttle_pct"]), 0.0, 100.0)
+            if "brake_pct" in payload:
+                self.model.brake_pct = clamp(float(payload["brake_pct"]), 0.0, 100.0)
+            if "steering_deg" in payload:
+                self.model.steering_deg = clamp(float(payload["steering_deg"]), -30.0, 30.0)
+            return self.snapshot()
+
+    def snapshot(self, include_history: bool = True) -> dict[str, Any]:
+        with self.lock:
+            now = time.monotonic()
+            bus_load, frame_rates = self._bus_rates(now)
+            state = self.model.snapshot()
+            state.update({
+                "connected": {"can": self.can.connected, "hil": self.hil.connected},
+                "can_interface": self.can.interface,
+                "io_errors": [error for error in (self.can.error, self.hil.error) if error],
+                "can_stats": {
+                    "rx": self.rx_count, "tx": self.tx_count, "loss": self.loss_count,
+                    "bus_load_pct": bus_load,
+                },
+                "frame_counts": dict(self.frame_counts),
+                "frame_rates": frame_rates,
+                "frames": [
+                    {"timestamp": frame.timestamp, "direction": frame.direction,
+                     "identifier": frame.identifier_hex, "name": frame.name,
+                     "data": frame.data_hex}
+                    for frame in list(self.frames)[:16]
+                ],
+                "tsc1": self.tsc1.snapshot(now),
+                "ecu_status": self.last_status,
+                "alerts": [asdict(alert) for alert in list(self.alerts)[:8]],
+                "ecu_diagnostics": self.hil.last_diagnostics,
+                "ecu_timing": self.hil.last_timing,
+                "ecu_runtime": self.hil.last_runtime,
+                "hil_stats": {
+                    "rx_frames": self.hil.rx_frames, "tx_frames": self.hil.tx_frames,
+                    "crc_errors": self.hil.parser.crc_errors,
+                },
+                "available_profiles": [
+                    {**asdict(profile), "driven": list(profile.driven)}
+                    for profile in PROFILES.values()
+                ],
+                "available_scenarios": [
+                    {"key": key, "name": value["name"]} for key, value in SCENARIOS.items()
+                ],
+            })
+            if include_history:
+                state["history"] = list(self.history)
+            return state

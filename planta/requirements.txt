@@ -1,0 +1,2 @@
+# Optional: only required when --serial-port is used for the STM32 VCP.
+pyserial>=3.5,<4

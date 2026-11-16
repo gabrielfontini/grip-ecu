@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vortex TCS Lab</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2307121a'/%3E%3Cpath d='M7 22 16 7l9 15' fill='none' stroke='%2322d3ee' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32"><path d="M7 22 16 7l9 15" /></svg>
+      </div>
+      <div>
+        <h1>VORTEX <span>TCS LAB</span></h1>
+        <p>Controle de tração · J1939 · HIL · FreeRTOS</p>
+      </div>
+    </div>
+    <div class="pills">
+      <span class="pill" id="pill-can"><i></i><b>ECU VIRTUAL</b></span>
+      <span class="pill" id="pill-hil"><i></i><b>VCP —</b></span>
+      <span class="pill" id="pill-link"><i></i><b>CONECTANDO</b></span>
+    </div>
+    <div class="session">
+      <span>SESSÃO</span><b id="session-time">00:00.000</b>
+      <button class="btn btn-run" data-action="start" title="Rodar">▶</button>
+      <button class="btn" data-action="pause" title="Pausar">❚❚</button>
+      <button class="btn" data-action="reset" title="Reiniciar">↺</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel controls">
+      <h2>Piloto</h2>
+      <button class="autopilot" id="autopilot" data-autopilot>
+        <span class="switch"><i></i></span>
+        <span><b>Piloto automático</b><small>volta no circuito · mexer nos controles assume</small></span>
+      </button>
+      <label class="slider">
+        <span><b>Acelerador</b><output id="out-throttle">0%</output></span>
+        <input id="in-throttle" type="range" min="0" max="100" step="1" value="0">
+      </label>
+      <label class="slider slider-brake">
+        <span><b>Freio</b><output id="out-brake">0%</output></span>
+        <input id="in-brake" type="range" min="0" max="100" step="1" value="0">
+      </label>
+      <label class="slider">
+        <span><b>Volante</b><output id="out-steer">0°</output></span>
+        <input id="in-steer" type="range" min="-30" max="30" step="0.5" value="0">
+      </label>
+      <button class="btn-event" data-action="inject_slip">
+        <span>❄</span> Placa de gelo <small>evento esporádico · espaço</small>
+      </button>
+      <p class="keys">Teclado: ↑ acelera · ↓ freia · ← → volante</p>
+
+      <h2>Pista</h2>
+      <div class="chips" id="scenarios"></div>
+
+      <h2>Veículo</h2>
+      <div class="profiles" id="profiles"></div>
+    </aside>
+
+    <section class="stage-wrap">
+      <div class="stage" id="stage">
+        <canvas id="stage-canvas"></canvas>
+        <div class="hud hud-speed">
+          <b id="hud-speed">0</b><span>km/h</span>
+          <div class="hud-sub"><span id="hud-gear">G1</span><span id="hud-rpm">0 rpm</span><span id="hud-lap">VOLTA 1</span></div>
+          <div class="lap-track"><i id="lap-progress"></i></div>
+        </div>
+        <div class="hud hud-torque">
+          <div class="torque-label"><span>TORQUE</span><b id="hud-torque">0%</b></div>
+          <div class="torque-bar">
+            <i class="torque-demand" id="bar-demand"></i>
+            <i class="torque-actual" id="bar-actual"></i>
+            <i class="torque-cap" id="bar-cap"></i>
+          </div>
+          <div class="torque-legend"><span><i class="lg-demand"></i>pedal</span><span><i class="lg-actual"></i>motor</span><span><i class="lg-cap"></i>limite TSC1</span></div>
+        </div>
+        <div class="hud hud-slip">
+          <div class="torque-label"><span>SLIP RODA MOTRIZ</span><b id="hud-slip">0.0%</b></div>
+          <div class="slip-meter">
+            <i class="slip-band"></i>
+            <i class="slip-fill" id="slip-fill"></i>
+            <i class="slip-mark" style="left:26.6667%"><em>8</em></i>
+            <i class="slip-mark slip-mark-hot" style="left:40%"><em>12</em></i>
+          </div>
+        </div>
+        <div class="banner" id="banner" hidden></div>
+        <div class="road-tag" id="road-tag">μ —</div>
+      </div>
+      <div class="bus">
+        <canvas id="bus-canvas"></canvas>
+      </div>
+    </section>
+
+    <aside class="panel realtime">
+      <h2>Prazo do TSC1 <small>T = 10 ms visto pela planta</small></h2>
+      <canvas id="deadline-canvas" class="spark"></canvas>
+      <div class="kv-grid">
+        <div><span>recebidos</span><b id="tsc-rx">0</b></div>
+        <div><span>atrasados &gt;15 ms</span><b id="tsc-late">0</b></div>
+        <div><span>timeouts &gt;100 ms</span><b id="tsc-timeout">0</b></div>
+        <div><span>maior intervalo</span><b id="tsc-max">—</b></div>
+      </div>
+
+      <h2>ECU · temporização <small id="timing-src">aguardando VCP</small></h2>
+      <table class="tasks">
+        <thead><tr><th>tarefa</th><th title="maior tempo ativação→fim (DWT), inclui preempção">exec µs</th><th title="desvio máximo do período (TIM2)">jitter µs</th><th title="run-time stats do FreeRTOS">CPU %</th><th title="high-water mark em palavras">pilha</th></tr></thead>
+        <tbody id="task-rows"></tbody>
+      </table>
+      <div class="kv-grid">
+        <div><span>fim a fim máx</span><b id="e2e-max">—</b></div>
+        <div><span>prazos perdidos</span><b id="deadline-miss">—</b></div>
+        <div><span>CPU total</span><b id="cpu-load">—</b></div>
+        <div><span>heap mín livre</span><b id="heap-min">—</b></div>
+        <div><span>latência B1</span><b id="btn-lat">—</b></div>
+      </div>
+
+      <h2>Barramento CAN</h2>
+      <div class="kv-grid">
+        <div><span>carga</span><b id="bus-load">0%</b></div>
+        <div><span>perdas TX</span><b id="bus-loss">0</b></div>
+        <div><span>TEC / REC</span><b id="bus-ec">—</b></div>
+        <div><span>estado</span><b id="bus-state">—</b></div>
+      </div>
+      <div class="frames" id="frames"></div>
+
+      <h2>Eventos</h2>
+      <div class="alerts" id="alerts"></div>
+    </aside>
+  </main>
+
+  <section class="charts">
+    <article class="chart">
+      <header><h3>Slip × limite de torque</h3><span><i class="c-slip"></i>slip RL <i class="c-torque"></i>limite TSC1 <i class="c-band"></i>histerese 8–12%</span></header>
+      <canvas id="chart-control"></canvas>
+    </article>
+    <article class="chart">
+      <header><h3>Velocidades</h3><span><i class="c-speed"></i>veículo <i class="c-wheel"></i>roda motriz</span></header>
+      <canvas id="chart-speed"></canvas>
+    </article>
+    <article class="chart chart-tyres">
+      <header><h3>Pneus</h3><span>banda de rodagem · falha física &gt; 140 °C</span></header>
+      <div class="tyres" id="tyres"></div>
+    </article>
+  </section>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
