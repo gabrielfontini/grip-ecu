@@ -1,0 +1,24 @@
+{
+ "name": "e8_carga",
+ "started": "2026-11-24T15:13:10",
+ "args": {
+  "name": "e8_carga",
+  "scenario": "split_mu",
+  "profile": "formula",
+  "duration": 300.0,
+  "throttle": null,
+  "slip_every": 5.0,
+  "can_interface": "can0",
+  "serial_port": "/dev/serial/by-id/usb-STMicroelectronics_STLINK-V3_004300323532510831333430-if02",
+  "actuator": "can",
+  "reset_ecu": true,
+  "note": "E8: split mu + baixo mu a cada 5 s + cangen 500 quadros/s (a partir de 30 s) + B1 apertado durante o ensaio",
+  "out": "/home/fonfon/Documents/EEL/8/Embedded2/projeto/ensaios"
+ },
+ "link": "can",
+ "git": {
+  "commit": "1d87e387e088518e2ed74dc6c2b7498602f7eb5a",
+  "describe": "m1-10-g1d87e38",
+  "dirty": false
+ }
+}
