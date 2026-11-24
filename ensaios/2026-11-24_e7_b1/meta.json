@@ -1,0 +1,24 @@
+{
+ "name": "e7_b1",
+ "started": "2026-11-24T16:06:17",
+ "args": {
+  "name": "e7_b1",
+  "scenario": "launch",
+  "profile": "formula",
+  "duration": 90.0,
+  "throttle": 40.0,
+  "slip_every": 0.0,
+  "can_interface": "can0",
+  "serial_port": "/dev/serial/by-id/usb-STMicroelectronics_STLINK-V3_004300323532510831333430-if02",
+  "actuator": "can",
+  "reset_ecu": true,
+  "note": "E7: B1 apertado ~10 vezes à mão durante 90 s (evento esporádico R3)",
+  "out": "/home/fonfon/Documents/EEL/8/Embedded2/projeto/ensaios"
+ },
+ "link": "can",
+ "git": {
+  "commit": "a5582e40e70ebd762a97c58c6f258550cca8e709",
+  "describe": "m1-14-ga5582e4",
+  "dirty": false
+ }
+}

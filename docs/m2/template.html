@@ -85,7 +85,7 @@
 <div>
 <h3>Falta (M3)</h3>
 <ul>
-  <li>Ensaios E3–E6 e E9 do roteiro: perda de HRW, bus-off, CRC HIL inválido e prazo perdido de propósito.</li>
+  <li>Ensaios E3–E6 e E9 do roteiro: perda de HRW, bus-off, rajada com perda na fila, CRC HIL inválido e prazo perdido de propósito.</li>
   <li>C das ISRs medido (osciloscópio em PB10 ou DWT na própria ISR); hoje a RTA usa os C orçados do M1 para elas.</li>
   <li>Reduzir o B: o maior bloqueio vem de <code>uxTaskGetSystemState</code> com o scheduler suspenso
       (≈ 0,9 ms em -O0); avaliar build -O2 e leitura só das tarefas necessárias.</li>
