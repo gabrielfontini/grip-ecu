@@ -21,7 +21,8 @@
 #define CAN_RX_QUEUE_LENGTH       32U
 #define HIL_PLANT_QUEUE_LENGTH     4U
 #define HIL_TX_QUEUE_LENGTH        8U
-#define HIL_RX_STREAM_LENGTH     256U
+/* 230400 bit/s = 23 040 B/s; 20 ms without reading = 461 B -> 512 B. */
+#define HIL_RX_STREAM_LENGTH     512U
 
 #define ESTIMATOR_PERIOD_MS        5U
 #define CONTROL_PERIOD_MS          5U

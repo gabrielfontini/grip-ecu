@@ -35,6 +35,14 @@ bool HilUart_Start(void)
   {
     return false;
   }
+  if (uart_driver.handle->Init.BaudRate != HIL_UART_BAUD)
+  {
+    uart_driver.handle->Init.BaudRate = HIL_UART_BAUD;
+    if (HAL_UART_Init(uart_driver.handle) != HAL_OK)
+    {
+      return false;
+    }
+  }
   HAL_NVIC_SetPriority(LPUART1_IRQn, 7U, 0U);
   HAL_NVIC_EnableIRQ(LPUART1_IRQn);
   return HAL_UART_Receive_IT(uart_driver.handle,

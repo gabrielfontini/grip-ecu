@@ -103,7 +103,7 @@ class SerialHilAdapter:
 
     E2E_WINDOW = 4096
 
-    def __init__(self, port: str | None, baudrate: int = 115200) -> None:
+    def __init__(self, port: str | None, baudrate: int = 230400) -> None:
         self.port = port
         self.serial: Any = None
         self.parser = hil_protocol.Parser()

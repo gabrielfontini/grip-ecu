@@ -8,6 +8,12 @@
 #include "task.h"
 #include <stdbool.h>
 
+/* VCP bit rate of the HIL link. CubeMX's BSP_COM_Init opens LPUART1 at
+ * 115200; HilUart_Start re-initialises it at this rate. 230400 halves the
+ * line time that a 0x81 command can wait behind a diagnostic message
+ * (tHilTx self-suspension), see docs/mudancas.md (M2). */
+#define HIL_UART_BAUD 230400U
+
 typedef struct
 {
   uint32_t rx_bytes;
