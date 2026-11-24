@@ -1,0 +1,24 @@
+{
+ "name": "e2_baixo_mu",
+ "started": "2026-11-24T15:11:21",
+ "args": {
+  "name": "e2_baixo_mu",
+  "scenario": "wet_exit",
+  "profile": "formula",
+  "duration": 60.0,
+  "throttle": null,
+  "slip_every": 6.0,
+  "can_interface": "can0",
+  "serial_port": "/dev/serial/by-id/usb-STMicroelectronics_STLINK-V3_004300323532510831333430-if02",
+  "actuator": "can",
+  "reset_ecu": true,
+  "note": "E2: degrau de baixo mu a cada 6 s; candump de 10 s aos 20 s",
+  "out": "/home/fonfon/Documents/EEL/8/Embedded2/projeto/ensaios"
+ },
+ "link": "can",
+ "git": {
+  "commit": "60a05ef1d2867ba2a33f52a57db2dab033091be7",
+  "describe": "m1-7-g60a05ef-dirty",
+  "dirty": true
+ }
+}
