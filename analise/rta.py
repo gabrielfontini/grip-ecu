@@ -249,6 +249,9 @@ def build_fods(path: Path, items: list[Item] | None = None, title: str = M1_TITL
             cells.append(cell(formula=base))
             for k in range(1, N_ITER + 1):
                 prev = f"[.{c[f'R{k - 1} [µs]']}{r}]"
+                if i == 0:                       # sem ninguém de prioridade maior
+                    cells.append(cell(formula=base))
+                    continue
                 cells.append(cell(formula=(
                     f"{base}+SUMPRODUCT(ROUNDUP(({prev}+{hp_rng(Jcol)})/"
                     f"{hp_rng(T)};0)*{hp_rng(Ccol)})")))
@@ -270,7 +273,8 @@ def build_fods(path: Path, items: list[Item] | None = None, title: str = M1_TITL
         row([]),
         row([cell(""), cell("Utilização das ISRs"), cell(""), cell(""), cell(""),
              cell(""), cell(""), cell(""), cell(""), cell(""),
-             cell(formula=f"SUM([.{u}{first}:.{u}{first + n_isr - 1}])", style="pct")]),
+             (cell(formula=f"SUM([.{u}{first}:.{u}{first + n_isr - 1}])", style="pct")
+              if n_isr else cell(0, style="pct"))]),
         row([cell(""), cell("Utilização das tarefas"), cell(""), cell(""), cell(""),
              cell(""), cell(""), cell(""), cell(""), cell(""),
              cell(formula=f"SUM([.{u}{first + n_isr}:.{u}{last}])", style="pct")]),
@@ -279,7 +283,8 @@ def build_fods(path: Path, items: list[Item] | None = None, title: str = M1_TITL
              cell(formula=f"SUM([.{u}{first}:.{u}{last}])", style="pct")]),
     ]
 
-    ch = chain(items)
+    has_chain = any(i.name.startswith("FDCAN1_IT0") for i in items)
+    ch = chain(items) if has_chain else {"parts": []}
     chain_rows = [row([cell("Cadeia fim a fim: HRW no FDCAN → TSC1 no barramento",
                             style="title")]),
                   row([cell("Parcela", style="head"), cell("µs", style="head")])]
@@ -308,7 +313,7 @@ def build_fods(path: Path, items: list[Item] | None = None, title: str = M1_TITL
 </office:automatic-styles>
 <office:body><office:spreadsheet>
 <table:table table:name="RTA">{''.join(rows)}</table:table>
-<table:table table:name="Cadeia">{''.join(chain_rows)}</table:table>
+{f'<table:table table:name="Cadeia">{"".join(chain_rows)}</table:table>' if has_chain else ""}
 </office:spreadsheet></office:body></office:document>
 """
     path.write_text(xml, encoding="utf-8")

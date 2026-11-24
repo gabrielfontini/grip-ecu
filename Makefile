@@ -7,6 +7,7 @@ all: test firmware smoke-test
 
 test: plant-test
 	$(MAKE) -C tests test
+	python3 -m unittest tests/test_rta.py
 
 firmware:
 	$(MAKE) -C firmware/traction_ecu
