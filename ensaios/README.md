@@ -12,7 +12,7 @@ Cada ensaio vira uma pasta `ensaios/<data>_<nome>/` gerada por
 argumentos). `analise/medicoes.py <pasta>` gera as tabelas e `make m2` gera o PDF.
 
 ```bash
-# 0. camada física (C3CAN com SN65HVD230): 4/4 OK
+# 0. camada física (SN65HVD251 nos dois nós, ver README): 4/4 OK
 make smoke-test flash-smoke && ./tools/c3can_up.sh && python3 tools/can_smoke_check.py
 
 # 1. firmware da ECU — CAN (padrão) ou plano B pela VCP

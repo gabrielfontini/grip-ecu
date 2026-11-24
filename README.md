@@ -78,7 +78,7 @@ cansend can0 321#DEADBEEF            # a NUCLEO devolve 322#DEADBEEF
 python3 tools/can_smoke_check.py     # faz tudo isso sozinho e diz OK/FALHA
 ```
 
-A VCP da NUCLEO (115200 8N1, ex.: `picocom -b 115200 /dev/serial/by-id/usb-STM*`)
+A VCP da NUCLEO com o `can_smoke_test` (115200 8N1, ex.: `picocom -b 115200 /dev/serial/by-id/usb-STM*`)
 mostra cada envio com **ACK ok** ou **SEM ACK**, os contadores TEC/REC, o
 último código de erro (ACK, STUFF, FORM, BIT0/1, CRC) e uma dica quando
 ninguém confirma o frame. B1 envia um heartbeat na hora. Detalhes em
