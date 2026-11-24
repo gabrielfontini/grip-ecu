@@ -71,37 +71,69 @@
 <h3>Feito</h3>
 <ul>
   <li>Cadeia fim a fim em malha fechada {{CHAIN_SUMMARY}}.</li>
-  <li>Nove tarefas FreeRTOS com os objetos do núcleo da seção 2 usados na cadeia: fila, mutex com herança, mailboxes,
-      stream buffer, event group, notificações e timer.</li>
-  <li>Instrumentação de M2: C por ativação sem preempção (DWT + hooks de troca de contexto), R a partir da liberação
-      (tick/ISR), bloqueio do mutex, scheduler suspenso, ativações (mensagens HIL 0x85/0x86).</li>
-  <li>Achado do M1 corrigido: tDiagnostics envia uma mensagem por ativação (200 ms) e a tHilTx tem no máximo um
-      quadro de 72 B à frente da 0x81 (S: 17,9 → 8,7 ms).</li>
-  <li>Executor de ensaios (<code>run_ensaio.py</code>) e análise automática das evidências (<code>medicoes.py</code>).</li>
+  <li>Camada física CAN validada: SN65HVD251 nos dois nós, C3CAN a 500 kbit/s, TEC = REC = 0 (seção 1).</li>
+  <li>Nove tarefas FreeRTOS com os objetos do núcleo da seção 2: fila, mutex com herança, mailboxes, stream
+      buffer, event group, notificações e timer.</li>
+  <li>Instrumentação na placa: C por ativação sem preempção (DWT + hooks de troca de contexto), R desde a liberação
+      (tick/ISR), bloqueio do mutex, scheduler suspenso, pilhas, heap e CPU (mensagens HIL 0x82–0x86).</li>
+  <li>Feedback do M1 resolvido (seção 0): VCP a 230 400 bit/s (tHilTx passa na RTA), Tmr Svc coerente com DM,
+      teste de equivalência da planilha RTA, README e <code>docs/mudancas.md</code>.</li>
+  <li>Executor de ensaios (<code>run_ensaio.py</code>) e análise automática (<code>medicoes.py</code>); RTA refeita
+      com C e B medidos: R medido ≤ R analítico ≤ D em todas as tarefas.</li>
 </ul>
 </div>
 <div>
 <h3>Falta (M3)</h3>
 <ul>
-  <li>Ensaios E3–E7 do roteiro: perda de HRW, bus-off, rajada na fila CAN, CRC HIL inválido e B1.</li>
-  <li>Ensaio E9 (prazo perdido de propósito) e degradação da planta registrada em vídeo.</li>
-  <li>C das ISRs medido no osciloscópio (PB10) e confronto final R analítico × R medido de todas as tarefas.</li>
-  <li>Relatório em formato de artigo (≤ 8 páginas), vídeo de 3–5 min, <code>mudancas.md</code> e matriz de
-      rastreabilidade final.</li>
+  <li>Ensaios E3–E6 e E9 do roteiro: perda de HRW, bus-off, CRC HIL inválido e prazo perdido de propósito.</li>
+  <li>C das ISRs medido (osciloscópio em PB10 ou DWT na própria ISR); hoje a RTA usa os C orçados do M1 para elas.</li>
+  <li>Reduzir o B: o maior bloqueio vem de <code>uxTaskGetSystemState</code> com o scheduler suspenso
+      (≈ 0,9 ms em -O0); avaliar build -O2 e leitura só das tarefas necessárias.</li>
+  <li>Relatório em formato de artigo (≤ 8 páginas), vídeo de 3–5 min e matriz de rastreabilidade final.</li>
   {{EXTRA_TODO}}
 </ul>
 </div>
 <div>
 <h3>Riscos</h3>
 <ul>
-  <li><b>Camada física CAN:</b> o C3CAN não funcionou com o MCP2551 (5 V); troca pelo SN65HVD230 (3,3 V).
-      Plano B validado: a mesma cadeia pela VCP (<code>WHEEL_SRC=hil</code>), sem mudar tarefas nem objetos.</li>
-  <li><b>WCET medido a -O0</b> é estimativa por baixo; a RTA usa margem de {{MARGIN_PCT}} sobre o maior C observado.</li>
-  <li><b>Latência USB</b> da VCP entra na ida e volta medida pela planta; a latência da ECU é medida na placa (TIM2).</li>
-  <li><b>Prazo:</b> trabalho individual; ensaios restantes concentrados na semana do M3.</li>
+  <li><b>Hardware de bancada:</b> a camada física CAN consumiu o tempo do M2 (driver de CANH do SN65HVD230 sem
+      saída, RX do ESP32-C3 cego). Resolvido com SN65HVD251 + divisor; o plano B pela VCP
+      (<code>WHEEL_SRC=hil</code>) continua compilando como reserva.</li>
+  <li><b>WCET medido em -O0</b> é estimativa por baixo; a RTA usa margem de {{MARGIN_PCT}} sobre o maior C observado.</li>
+  <li><b>Sem analisador lógico:</b> as medidas são feitas na placa (DWT/TIM2) e conferidas no osciloscópio pelos
+      pinos de trace; a interferência das ISRs dentro do C é contada (pessimista).</li>
+  <li><b>Prazo:</b> trabalho individual; ensaios de falha concentrados na semana do M3.</li>
 </ul>
 </div>
 </div>
+
+<h2>0. Resposta aos feedbacks do M0 e do M1</h2>
+<table>
+  <tr><th>Ponto levantado</th><th>O que foi feito</th><th>Onde</th></tr>
+  <tr><td>M1 · tHilTx com R = 24,4 ms &gt; D = 10 ms</td><td>Decisão: <b>VCP a 230 400 bit/s</b>, mantendo D = 10 ms
+      (D vem do período do comando). Com o rodízio das mensagens de diagnóstico, S cai de 17,9 ms (M1) → 8,7 ms →
+      <b>4,3 ms</b>. R analítico {{HILTX_R}} µs, R medido {{HILTX_RM}} µs (seção 3.4).</td>
+      <td><code>HIL_UART_BAUD</code>, <code>docs/mudancas.md</code> §1–2</td></tr>
+  <tr><td>M1 · Tmr Svc com D = 5 ms e prioridade 2 (contradiz DM)</td><td>O Tmr Svc é <b>soft com D = 20 ms</b>:
+      atrasar o callback só prolonga a retenção de 150 ms (limite ativo por mais tempo, lado seguro). D = 20 ms &gt;
+      10 ms torna a prioridade 2 coerente com o DM.</td><td><code>analise/tarefas.md</code> nota 5, <code>mudancas.md</code> §4</td></tr>
+  <tr><td>M1 · Planilha RTA oficial</td><td>A planilha oficial não estava disponível; <code>tests/test_rta.py</code>
+      (no <code>make test</code>) mostra que o <code>rta.py</code> reproduz o exemplo de Burns &amp; Wellings
+      (R = 3, 6, 20), bloqueio e jitter, e que a planilha <code>.fods</code> recalculada pelo LibreOffice dá os
+      mesmos R no conjunto real do projeto. O teste achou e corrigiu um <code>#VALUE!</code> da planilha.</td>
+      <td><code>tests/test_rta.py</code>, <code>mudancas.md</code> §9</td></tr>
+  <tr><td>M1 · Declaração de uso de IA</td><td>Incluída no fim deste documento.</td><td>última seção</td></tr>
+  <tr><td>M0/M1 · Transceiver ambíguo no README</td><td>Montagem validada: <b>SN65HVD251 a 5 V nos dois nós</b>, D direto
+      do MCU, R por divisor 1 kΩ/2 kΩ; diagnóstico do SN65HVD230 e do MCP2551 registrado.</td>
+      <td>README "Ligação com o C3CAN", <code>mudancas.md</code> §5</td></tr>
+  <tr><td>M1 · C estimados (-O0) e B real</td><td>Todos os C das tarefas e o B são <b>medidos</b> (DWT, n por tarefa na
+      seção 3.1); RTA da seção 3.4 usa C medido × {{MARGIN}} e B medido.</td><td><code>analise/medicoes.py</code></td></tr>
+  <tr><td>M0 · USBtin → C3CAN; analisador lógico "a confirmar"</td><td>Adaptador é o C3CAN (projeto próprio, só
+      ferramenta de bancada). Sem analisador lógico: DWT/TIM2 na placa + osciloscópio nos pinos de trace.</td>
+      <td><code>mudancas.md</code> §6–7</td></tr>
+  <tr><td>M0 · Poucos commits</td><td>Trabalho do M2 versionado por etapa (firmware, planta, análise, docs, ensaios).</td>
+      <td><code>git log m1..m2</code></td></tr>
+</table>
 
 <h2 class="pb">1. Cadeia fim a fim funcionando</h2>
 <p>{{CHAIN_TEXT}}</p>
@@ -134,12 +166,14 @@ a T. Pilha = palavras usadas (tamanho − high-water mark). CPU = run-time stats
 {{SYSTEM_TABLE}}
 <h3>3.3 Tempo de resposta fim a fim</h3>
 {{E2E_TABLE}}
+{{B1_BLOCK}}
 {{SCOPE}}
 <h3>3.4 RTA com os valores medidos</h3>
 <p>A planilha do M1 foi refeita com o C medido × {{MARGIN}} (margem para o que o ensaio não exercitou: caminhos raros,
 cache/flash wait states e a otimização -O0) e o B medido: maior seção crítica de uma tarefa de prioridade menor
 (herança de prioridade: no máximo uma) somada ao maior trecho com o scheduler suspenso. ISRs ainda com os C
-orçados do M1. Planilha: <code>{{RTA_FILE}}</code>.</p>
+orçados do M1, e as ISRs da LPUART1 com T = 43,4 µs (230 400 bit/s, linha saturada). Planilha:
+<code>{{RTA_FILE}}</code> (mesmas fórmulas validadas por <code>tests/test_rta.py</code>).</p>
 {{RTA_TABLE}}
 {{RTA_NOTE}}
 
@@ -150,8 +184,8 @@ orçados do M1. Planilha: <code>{{RTA_FILE}}</code>.</p>
   <tr><td><code>planta/</code></td><td>planta virtual Python, painel web, <code>run_ensaio.py</code>, protocolo HIL e parâmetros com fonte</td></tr>
   <tr><td><code>modelo/</code>, <code>analise/</code></td><td>diagramas SysML/UML; RTA (<code>rta.py</code>), medições (<code>medicoes.py</code>), filas e memória</td></tr>
   <tr><td><code>ensaios/</code></td><td>uma pasta por ensaio: <code>plant.csv</code>, <code>ecu.jsonl</code>, <code>summary.json</code>, <code>meta.json</code> (commit), <code>medicoes.md</code>, capturas</td></tr>
-  <tr><td><code>docs/</code></td><td>proposta M0, M1, este M2, rastreabilidade R1–R11</td></tr>
-  <tr><td><code>tests/</code>, <code>tools/</code></td><td>testes de host (C e Python, <code>make test</code>); scripts do C3CAN</td></tr>
+  <tr><td><code>docs/</code></td><td>proposta M0, M1, este M2, <code>mudancas.md</code>, rastreabilidade R1–R11</td></tr>
+  <tr><td><code>tests/</code>, <code>tools/</code></td><td>testes de host (C, planta e equivalência da RTA, <code>make test</code>); scripts do C3CAN</td></tr>
 </table>
 <p>Reproduzir: <code>make firmware flash</code> → <code>./tools/c3can_up.sh</code> →
 <code>cd planta &amp;&amp; python3 run_ensaio.py --name … --can-interface can0 --serial-port auto</code> →

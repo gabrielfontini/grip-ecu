@@ -130,28 +130,70 @@ def system_table(res: dict | None) -> str:
             "".join(f"<tr><td>{k}</td><td class='n'>{v}</td></tr>" for k, v in rows) + "</table>")
 
 
-def e2e_table(res: dict | None) -> str:
+def e2e_table(res: dict | None, loop: dict | None = None) -> str:
     if res is None:
         return f"<p>{PEND}</p>"
     s = res["system"]
     plant = s["plant"]
     cmd, rt = plant.get("ecu_command", {}), plant.get("hil_round_trip", {})
     link = res["meta"].get("link")
+    chain = res["rta"]["chain"]
     src = "ISR FDCAN (HRW)" if link == "can" else "quadro 0x01 completo na tHilRx"
+    measured = s["e2e_isr_to_control_max_us"]
+    bound = chain["isr_to_control_us"]
+    ok = measured is not None and measured <= bound
     rows = [
         (f"Na placa (TIM2): {src} → fim da tTractionCtrl, máximo",
-         n(s["e2e_isr_to_control_max_us"], unit="µs"), "D da cadeia = 5 ms (um período do controle)"),
-        ("Na planta: intervalo entre comandos da ECU (T = 10 ms), máximo",
+         n(measured, unit="µs"),
+         f"limite analítico {n(bound, 0)} µs = C da ISR + R tCanRx + espera até a liberação do "
+         f"tEstimator (≤ 5 ms) + R tTractionCtrl "
+         f"({'<span class=ok>medido ≤ analítico</span>' if ok else '<span class=bad>revisar</span>'})"),
+        ("Na planta: intervalo entre comandos TSC1 da ECU (T = 10 ms), máximo",
          n(cmd.get("max_interval_ms"), 2, "ms"), f"{n(cmd.get('received'))} comandos; "
          f"{n(cmd.get('late'))} acima de 15 ms; {n(cmd.get('timeouts'))} timeouts de 100 ms"),
     ]
+    if loop is not None:
+        rx = loop["control"].get("reaction_ms", {})
+        hrw = 20_000.0
+        r_bound = (hrw + chain["total_us"] + 10_000.0) / 1000.0
+        rows.append(
+            (f"Na planta (CSV 100 Hz, ensaio <code>{loop['run']}</code>): slip ≥ 12 % → limite de torque "
+             "aplicado na planta",
+             f"p50 {n(rx.get('p50'), 0)} · máx {n(rx.get('max'), 0)} ms",
+             f"n = {n(rx.get('n'))} intervenções. Cadeia inteira: período do HRW (20 ms) + HRW no FDCAN → TSC1 "
+             f"no barramento ({n(chain['total_us'] / 1000.0)} ms analítico) + amostragem da planta (10 ms) = "
+             f"{n(r_bound)} ms. Resolução de 10 ms; a ECU vê o slip médio das rodas tracionadas e a planta o "
+             "da pior roda."))
     if rt.get("count"):
         rows.append(("Na planta: ida e volta por quadro PC → ECU → PC (0x01 → 0x81 com eco da sequência)",
                      f"p50 {n(rt['p50_ms'], 2)} · p99 {n(rt['p99_ms'], 2)} · máx {n(rt['max_ms'], 2)} ms",
                      f"n = {n(rt['count'])}; inclui USB/VCP nos dois sentidos"))
-    return ("<table><tr><th>Medida</th><th class='n'>Valor</th><th>Observação</th></tr>" +
+    return ("<table><tr><th>Medida</th><th class='n'>Valor</th><th>Critério / observação</th></tr>" +
             "".join(f"<tr><td>{a}</td><td class='n'><b>{b}</b></td><td>{c}</td></tr>" for a, b, c in rows) +
             "</table>")
+
+
+def hiltx(res: dict | None, key: str) -> str:
+    if res is None:
+        return "—"
+    row = next((r for r in res["rta"]["rows"] if r["task"] == "tHilTx"), {})
+    return n(row.get(key), 0)
+
+
+def b1_block(res: dict | None) -> str:
+    """R3: evento esporádico do B1 (ISR EXTI → tSafety)."""
+    if res is None:
+        return ""
+    s = res["system"]
+    if not s.get("button_accepted"):
+        return ("<p class='pend'>B1 (R3): o botão não foi acionado neste ensaio; latência a medir "
+                "(ensaio E7).</p>")
+    edges, acc = s.get("button_edges"), s.get("button_accepted")
+    return ("<h3>Evento esporádico de hardware (R3): B1 → tSafety</h3>"
+            f"<p>Ensaio <code>{res['run']}</code>: {n(acc)} acionamentos aceitos de {n(edges)} bordas na ISR "
+            f"(debounce de 100 ms na tSafety). Latência ISR EXTI → fim do tratamento na tSafety, máxima: "
+            f"<b>{n(s.get('button_latency_max_us'), unit='µs')}</b>, contra D = 5 ms da tSafety. A ISR só carimba o "
+            "instante (TIM2) e chama <code>xTaskNotifyFromISR</code>; a inibição manual leva o limite de torque a 0 %.</p>")
 
 
 def scope_block(res: dict | None, path: Path | None) -> str:
@@ -170,7 +212,8 @@ def scope_block(res: dict | None, path: Path | None) -> str:
             f"<figure>{img_tag(p)}<figcaption>{p.stem}</figcaption></figure>" for p in osc) + "</div>")
     if not parts:
         parts.append("<p class='small'>Osciloscópio (PB10 = ISR FDCAN, PB5 = tTractionCtrl, PA8 = chegada do "
-                     f"dado de roda → fim do controle): {PEND}.</p>")
+                     "dado de roda → fim do controle): conferência externa das medidas da placa prevista para o "
+                     "M3; neste marco os números vêm do DWT/TIM2 da própria NUCLEO.</p>")
     return "\n".join(parts)
 
 
@@ -223,7 +266,7 @@ def object_rows(res: dict | None) -> str:
          "tTractionCtrl → tCanTx / tHilCtrl", "consumidor só quer o comando mais recente; produtor nunca bloqueia",
          ev_(f"{n(tasks.get('tCanTx', {}).get('n'))} ativações da tCanTx, "
              f"{n(s.get('plant', {}).get('ecu_command', {}).get('late'))} comandos atrasados na planta")),
-        ("<code>hil_rx_stream</code>", "stream buffer 256 B", "ISR LPUART1 → tHilRx",
+        ("<code>hil_rx_stream</code>", "stream buffer 512 B", "ISR LPUART1 → tHilRx",
          "bytes sem fronteira de mensagem; parser ressíncrono",
          ev_(f"{n(s.get('hil_uart_dropped_bytes'))} bytes descartados")),
         ("<code>hil_plant_queue</code> / <code>hil_tx_queue</code>", "filas 4 / 8", "tHilRx → tHilCtrl; várias → tHilTx",
@@ -278,6 +321,8 @@ def main() -> None:
     cfg = load_config()
     margin = float(cfg.get("margem", 1.2))
     main_dir, loop_dir = run_dir(cfg, "ensaio_principal"), run_dir(cfg, "ensaio_malha")
+    b1_dir = run_dir(cfg, "ensaio_b1")
+    res_b1 = medicoes.analyse(b1_dir, margin) if b1_dir else None
     res_main = medicoes.analyse(main_dir, margin) if main_dir else None
     res_loop = (res_main if loop_dir == main_dir else
                 medicoes.analyse(loop_dir, margin) if loop_dir else None)
@@ -334,10 +379,12 @@ def main() -> None:
         "CONTROL_TABLE": control_table, "BENCH_IMAGES": bench,
         "OBJECT_ROWS": object_rows(res_main), "METHOD": method,
         "TASK_TABLE": task_table(res_main), "SYSTEM_TABLE": system_table(res_main),
-        "E2E_TABLE": e2e_table(res_main), "SCOPE": scope_block(res_main, main_dir),
+        "E2E_TABLE": e2e_table(res_main, res_loop), "SCOPE": scope_block(res_main, main_dir),
         "RTA_FILE": rel(main_dir / "rta_m2.fods") if main_dir else "—",
         "RTA_TABLE": rta_html, "RTA_NOTE": rta_note,
         "AI_DECLARATION": cfg.get("declaracao_ia", ""),
+        "B1_BLOCK": b1_block(res_b1 or res_main),
+        "HILTX_R": hiltx(res_main, "R_analytic_us"), "HILTX_RM": hiltx(res_main, "R_measured_us"),
     }
     html = (HERE / "template.html").read_text(encoding="utf-8")
     for key, val in subs.items():
