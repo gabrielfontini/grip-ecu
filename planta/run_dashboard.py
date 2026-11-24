@@ -6,6 +6,8 @@
     python3 run_dashboard.py --can-interface can0 \\
         --serial-port /dev/serial/by-id/usb-STMicroelectronics_* \\
         --csv ../ensaios/wet_exit.csv
+    python3 run_dashboard.py --actuator hil \\
+        --serial-port /dev/serial/by-id/usb-STMicroelectronics_*   # sem CAN
 """
 
 from __future__ import annotations
@@ -29,7 +31,7 @@ def main() -> None:
         print("Ctrl+C para encerrar.", flush=True)
 
     serve(args.host, args.port, args.can_interface, args.serial_port, args.csv,
-          on_ready=open_browser)
+          on_ready=open_browser, actuator=args.actuator, ecu_log=args.ecu_log)
 
 
 if __name__ == "__main__":

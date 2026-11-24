@@ -13,6 +13,8 @@ MSG_ACTUATOR_COMMAND = 0x81
 MSG_DIAGNOSTICS = 0x82
 MSG_TIMING = 0x83
 MSG_RUNTIME = 0x84
+MSG_EXEC = 0x85
+MSG_EXEC_COUNTERS = 0x86
 TASK_NAMES = ("tCanRx", "tEstimator", "tTractionCtrl", "tCanTx", "tSafety",
               "tDiagnostics", "tHilRx", "tHilCtrl", "tHilTx")
 
@@ -87,11 +89,16 @@ class Parser:
 
 
 def decode_actuator(message: HilMessage) -> dict[str, float | int] | None:
-    if message.message_type != MSG_ACTUATOR_COMMAND or len(message.payload) != 16:
+    """0x81. Firmware >= M2 appends the sequence of the plant data used
+    (input_sequence), which lets the plant time each frame end to end."""
+    if message.message_type != MSG_ACTUATOR_COMMAND or len(message.payload) not in (16, 20):
         return None
-    torque, slip, flags, control_sequence = struct.unpack("<2fII", message.payload)
-    return {"torque_limit_pct": torque, "slip": slip, "flags": flags,
-            "control_sequence": control_sequence}
+    torque, slip, flags, control_sequence = struct.unpack_from("<2fII", message.payload)
+    result: dict[str, float | int] = {"torque_limit_pct": torque, "slip": slip,
+                                      "flags": flags, "control_sequence": control_sequence}
+    if len(message.payload) == 20:
+        result["input_sequence"] = struct.unpack_from("<I", message.payload, 16)[0]
+    return result
 
 
 def decode_diagnostics(message: HilMessage) -> dict[str, object] | None:
@@ -149,3 +156,45 @@ def decode_runtime(message: HilMessage) -> dict[str, object] | None:
         "cpu_load_pct": 100.0 - values[10] / 10.0,
         "kernel_task_count": values[13],
     }
+
+
+def decode_exec(message: HilMessage) -> dict[str, object] | None:
+    """0x85: C max/mean (preemption excluded) and R max per task (EcuExecPayload)."""
+    if message.message_type != MSG_EXEC or len(message.payload) != 60:
+        return None
+    values = struct.unpack("<9H9H9H3H", message.payload)
+    return {
+        "tasks": [
+            {"name": name, "exec_max_us": values[i] / 10.0,
+             "exec_avg_us": values[9 + i] / 10.0, "response_max_us": values[18 + i]}
+            for i, name in enumerate(TASK_NAMES)
+        ],
+        "scheduler_lock_max_us": values[27] / 10.0,
+        "button_edges": values[28],
+        "button_accepted": values[29],
+    }
+
+
+def decode_counters(message: HilMessage) -> dict[str, object] | None:
+    """0x86: activations and state_mutex blocking per task (EcuCountersPayload)."""
+    if message.message_type != MSG_EXEC_COUNTERS or len(message.payload) != 64:
+        return None
+    values = struct.unpack("<9I9H9BB", message.payload)
+    return {
+        "tasks": [
+            {"name": name, "activations": values[i],
+             "mutex_hold_max_us": values[9 + i] / 10.0,
+             "mutex_wait_max_us": values[18 + i]}
+            for i, name in enumerate(TASK_NAMES)
+        ],
+        "mutex_timeouts": values[27],
+    }
+
+
+DECODERS = {
+    MSG_DIAGNOSTICS: ("diagnostics", decode_diagnostics),
+    MSG_TIMING: ("timing", decode_timing),
+    MSG_RUNTIME: ("runtime", decode_runtime),
+    MSG_EXEC: ("exec", decode_exec),
+    MSG_EXEC_COUNTERS: ("counters", decode_counters),
+}

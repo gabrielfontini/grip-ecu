@@ -122,18 +122,23 @@ class ApiHandler(BaseHTTPRequestHandler):
 
 def serve(host: str, port: int, can_interface: str | None,
           serial_port: str | None, csv_path: str | None = None,
-          on_ready: Any = None) -> None:
-    engine = SimulationEngine(can_interface, serial_port, csv_path)
+          on_ready: Any = None, actuator: str = "can",
+          ecu_log: str | None = None) -> None:
+    engine = SimulationEngine(can_interface, serial_port, csv_path,
+                              actuator=actuator, ecu_log_path=ecu_log)
     engine.start()
     ApiHandler.engine = engine
     server = ThreadingHTTPServer((host, port), ApiHandler)
     server.daemon_threads = True
 
-    mode = f"SocketCAN {can_interface}" if engine.hardware else "ECU virtual"
+    mode = {"can": f"SocketCAN {can_interface}",
+            "hil": "ECU pela VCP"}.get(engine.link or "", "ECU virtual")
     print(f"Vortex TCS Lab: http://{host}:{port}  ({mode}, planta a 100 Hz)", flush=True)
     for error in (engine.can.error, engine.hil.error):
         if error:
             print(f"  aviso: {error}", flush=True)
+    if engine.ecu_log_path:
+        print(f"  log da ECU (0x82-0x86): {engine.ecu_log_path}", flush=True)
     if on_ready is not None:
         on_ready(f"http://{host}:{port}")
     try:
@@ -151,13 +156,19 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--can-interface", help="SocketCAN interface, e.g. can0 (C3CAN)")
     parser.add_argument("--serial-port", help="ST-LINK VCP, e.g. /dev/serial/by-id/usb-STMicro...")
     parser.add_argument("--csv", help="write a 100 Hz CSV log, e.g. ../ensaios/run1.csv")
+    parser.add_argument("--actuator", choices=("can", "hil"), default="can",
+                        help="ECU command source: TSC1 over CAN (default) or the "
+                             "0x81 HIL frame (fallback, firmware built with WHEEL_SRC=hil)")
+    parser.add_argument("--ecu-log", help="JSON Lines log of ECU messages 0x82-0x86 "
+                                          "(default: <csv>_ecu.jsonl when --csv is set)")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Vortex TCS Lab backend")
     add_arguments(parser)
     args = parser.parse_args()
-    serve(args.host, args.port, args.can_interface, args.serial_port, args.csv)
+    serve(args.host, args.port, args.can_interface, args.serial_port, args.csv,
+          actuator=args.actuator, ecu_log=args.ecu_log)
 
 
 if __name__ == "__main__":

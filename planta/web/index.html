@@ -108,7 +108,7 @@
 
       <h2>ECU · temporização <small id="timing-src">aguardando VCP</small></h2>
       <table class="tasks">
-        <thead><tr><th>tarefa</th><th title="maior tempo ativação→fim (DWT), inclui preempção">exec µs</th><th title="desvio máximo do período (TIM2)">jitter µs</th><th title="run-time stats do FreeRTOS">CPU %</th><th title="high-water mark em palavras">pilha</th></tr></thead>
+        <thead><tr><th>tarefa</th><th title="C máx: tempo de CPU da própria tarefa (DWT, sem preempção por outras tarefas) — 0x85">C µs</th><th title="R máx: liberação → fim (TIM2) — 0x85; antes do M2: início→fim (0x83)">R µs</th><th title="desvio máximo do período (TIM2)">jitter µs</th><th title="run-time stats do FreeRTOS">CPU %</th><th title="high-water mark em palavras">pilha</th></tr></thead>
         <tbody id="task-rows"></tbody>
       </table>
       <div class="kv-grid">

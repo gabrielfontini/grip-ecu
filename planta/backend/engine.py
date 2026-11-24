@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter, deque
 import csv
 from dataclasses import dataclass, asdict
+import json
 from pathlib import Path
 import threading
 import time
@@ -24,6 +25,15 @@ HISTORY_PERIOD_S = 0.050
 TSC1_PERIOD_S = 0.010
 TSC1_LATE_S = 0.015          # 1.5 T: a late command counts as a deadline miss
 TSC1_TIMEOUT_S = 0.100       # plant falls back to driver demand after this
+
+# ECU system flags (firmware ecu_types.h) that mean "the torque limit is in
+# force" when the command arrives over the HIL link (0x81) instead of TSC1.
+ECU_EVT_TC_ACTIVE = 1 << 2
+ECU_EVT_MANUAL_INHIBIT = 1 << 4
+ECU_EVT_SENSOR_STALE = 1 << 5
+ECU_EVT_CAN_BUS_OFF = 1 << 6
+HIL_LIMIT_ACTIVE = (ECU_EVT_TC_ACTIVE | ECU_EVT_MANUAL_INHIBIT |
+                    ECU_EVT_SENSOR_STALE | ECU_EVT_CAN_BUS_OFF)
 
 # Classical CAN, 29-bit ID, 8 data bytes: 131 bits + ~10% worst-case stuffing.
 EXT_FRAME_BITS = 144
@@ -95,11 +105,16 @@ class Tsc1Monitor:
 class SimulationEngine:
     def __init__(self, can_interface: str | None = None,
                  serial_port: str | None = None,
-                 csv_path: str | None = None) -> None:
+                 csv_path: str | None = None,
+                 actuator: str = "can",
+                 ecu_log_path: str | None = None) -> None:
         self.lock = threading.RLock()
         self.model = VehicleModel()
         self.can = SocketCanAdapter(can_interface)
         self.hil = SerialHilAdapter(serial_port)
+        if actuator not in ("can", "hil"):
+            raise ValueError("actuator must be 'can' or 'hil'")
+        self.actuator = actuator
         self.frames: deque[j1939.CanFrame] = deque(maxlen=80)
         self.frame_counts: Counter[str] = Counter()
         self._bus_window: deque[tuple[float, str]] = deque()
@@ -128,11 +143,35 @@ class SimulationEngine:
             self._csv_file = path.open("w", newline="", encoding="utf-8")
             self._csv = csv.writer(self._csv_file)
             self._csv.writerow(CSV_FIELDS)
+        self._ecu_log: TextIO | None = None
+        if ecu_log_path is None and csv_path:
+            ecu_log_path = str(Path(csv_path).with_suffix("")) + "_ecu.jsonl"
+        if ecu_log_path and self.hil.connected:
+            path = Path(ecu_log_path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            self._ecu_log = path.open("w", encoding="utf-8")
+            self.hil.on_message = self._log_ecu_message
+        self.ecu_log_path = ecu_log_path if self._ecu_log else None
         self._append_startup_alerts(csv_path)
 
     @property
+    def link(self) -> str | None:
+        """Where the ECU command comes from: TSC1 over CAN, 0x81 over the
+        HIL VCP (fallback without CAN), or None (built-in virtual ECU)."""
+        if self.actuator == "hil":
+            return "hil" if self.hil.connected else None
+        return "can" if self.can.connected else None
+
+    @property
     def hardware(self) -> bool:
-        return self.can.connected
+        return self.link is not None
+
+    def _log_ecu_message(self, kind: str, decoded: dict[str, object]) -> None:
+        if self._ecu_log is None:
+            return
+        record = {"t_s": round(time.monotonic() - self.started_at, 4), "kind": kind,
+                  "data": {k: v for k, v in decoded.items() if k != "received_at"}}
+        self._ecu_log.write(json.dumps(record, ensure_ascii=False) + "\n")
 
     def _append_startup_alerts(self, csv_path: str | None) -> None:
         if self.can.error:
@@ -141,7 +180,8 @@ class SimulationEngine:
             self._alert("warning", "HIL serial indisponível", self.hil.error)
         if csv_path:
             self._alert("info", "Gravando CSV", csv_path)
-        mode = f"SocketCAN {self.can.interface}" if self.hardware else "ECU virtual"
+        mode = {"can": f"SocketCAN {self.can.interface}",
+                "hil": "ECU pela VCP (0x81, sem CAN)"}.get(self.link or "", "ECU virtual")
         self._alert("info", "Sessão pronta", f"Planta a 100 Hz · {mode}.")
 
     def _alert(self, severity: str, title: str, detail: str) -> None:
@@ -164,6 +204,9 @@ class SimulationEngine:
         if self._csv_file is not None:
             self._csv_file.close()
             self._csv_file = None
+        if self._ecu_log is not None:
+            self._ecu_log.close()
+            self._ecu_log = None
 
     # ------------------------------------------------------------------ CAN
 
@@ -180,7 +223,7 @@ class SimulationEngine:
 
     def _publish(self, now: float, name: str, frame: tuple[int, bytes]) -> None:
         identifier, data = frame
-        if self.hardware and not self.can.send(identifier, data):
+        if self.can.connected and not self.can.send(identifier, data):
             self.loss_count += 1
         self._record_frame(now, "RX", identifier, data, name)
 
@@ -209,17 +252,25 @@ class SimulationEngine:
             self._publish(now, "EBC2", j1939.encode_ebc2(wheel_speeds))
 
     def _poll_ecu_can(self, now: float) -> None:
-        for identifier, data in self.can.receive(limit=40):
+        for arrived, identifier, data in self.can.receive(limit=40):
             tsc1 = j1939.decode_tsc1(identifier, data)
             if tsc1 is not None:
                 self.external_active, self.external_limit = tsc1
-                self.tsc1.arrival(now)
+                self.tsc1.arrival(arrived)
                 self._record_frame(now, "TX", identifier, data, "TSC1")
                 continue
             status = j1939.decode_tc_status(identifier, data)
             if status is not None:
                 self.last_status = status
                 self._record_frame(now, "TX", identifier, data, "TC STAT")
+
+    def _poll_ecu_hil(self) -> None:
+        """Fallback link: the 0x81 actuator frame plays the role of TSC1."""
+        for arrived, actuator in self.hil.new_actuators:
+            self.external_limit = float(actuator["torque_limit_pct"])
+            self.external_active = bool(int(actuator["flags"]) & HIL_LIMIT_ACTIVE)
+            self.tsc1.arrival(arrived)
+        self.hil.new_actuators.clear()
 
     def _record_virtual_ecu_frames(self, now: float, snapshot: dict[str, Any]) -> None:
         due, self._next_virtual_tsc = self._due(now, self._next_virtual_tsc, TSC1_PERIOD_S)
@@ -245,8 +296,12 @@ class SimulationEngine:
     # ----------------------------------------------------------------- loop
 
     def _step(self, now: float) -> None:
-        if self.hardware:
+        if self.link == "hil":
+            self.hil.poll()
+            self._poll_ecu_hil()
+        elif self.can.connected:
             self._poll_ecu_can(now)
+        if self.hardware:
             timeout = self.tsc1.age(now) > TSC1_TIMEOUT_S
             if self.tsc1.check_timeout(now):
                 self._alert("critical", "ECU sem resposta",
@@ -255,9 +310,10 @@ class SimulationEngine:
             elif self.tsc1.received == 0 and not self._no_ecu_reported and \
                     now - self.started_at > 1.0:
                 self._no_ecu_reported = True
-                self._alert("critical", "Nenhum TSC1 recebido",
-                            f"A NUCLEO não respondeu em {self.can.interface}. "
-                            "Confira firmware, transceiver e bitrate 500k.")
+                where = (f"em {self.can.interface}. Confira firmware, transceiver "
+                         "e bitrate 500k." if self.link == "can" else
+                         "pela VCP. Grave o firmware com WHEEL_SRC=hil.")
+                self._alert("critical", "Nenhum comando da ECU", f"A NUCLEO não respondeu {where}")
             self.model.step(STEP_S, 100.0 if timeout else self.external_limit,
                             False if timeout else self.external_active,
                             ecu_timeout=timeout and self.tsc1.received > 0)
@@ -275,6 +331,8 @@ class SimulationEngine:
             if due:
                 self.hil.send_plant(snapshot, self.model.sequence)
         self.hil.poll()
+        if self.link != "hil":
+            self.hil.new_actuators.clear()
 
         due, self._next_history = self._due(now, self._next_history, HISTORY_PERIOD_S)
         if due:
@@ -398,9 +456,14 @@ class SimulationEngine:
                 "ecu_diagnostics": self.hil.last_diagnostics,
                 "ecu_timing": self.hil.last_timing,
                 "ecu_runtime": self.hil.last_runtime,
+                "ecu_exec": self.hil.last_exec,
+                "ecu_counters": self.hil.last_counters,
+                "link": self.link,
+                "hil_e2e": self.hil.e2e_stats(),
                 "hil_stats": {
                     "rx_frames": self.hil.rx_frames, "tx_frames": self.hil.tx_frames,
                     "crc_errors": self.hil.parser.crc_errors,
+                    "actuator_frames": self.hil.actuator_frames,
                 },
                 "available_profiles": [
                     {**asdict(profile), "driven": list(profile.driven)}
@@ -413,3 +476,31 @@ class SimulationEngine:
             if include_history:
                 state["history"] = list(self.history)
             return state
+
+    def summary(self) -> dict[str, Any]:
+        """End-of-run figures seen from the plant (for ensaios/*/summary.json)."""
+        with self.lock:
+            now = time.monotonic()
+            tsc1 = self.tsc1.snapshot(now)
+            tsc1.pop("intervals_ms", None)
+            state = self.model.snapshot()
+            return {
+                "link": self.link,
+                "duration_s": round(now - self.started_at, 2),
+                "plant_elapsed_s": round(state["elapsed_s"], 2),
+                "ecu_command": tsc1,
+                "hil_round_trip": self.hil.e2e_stats(),
+                "hil": {"rx_frames": self.hil.rx_frames, "tx_frames": self.hil.tx_frames,
+                        "actuator_frames": self.hil.actuator_frames,
+                        "crc_errors": self.hil.parser.crc_errors,
+                        "length_errors": self.hil.parser.length_errors},
+                "can": {"rx": self.rx_count, "tx": self.tx_count, "loss": self.loss_count,
+                        "frame_counts": dict(self.frame_counts)},
+                "plant": {"overheat_events": self.model.overheat_events,
+                          "final_speed_kph": round(state["vehicle_speed_kph"], 2)},
+                "ecu_last": {"diagnostics": self.hil.last_diagnostics,
+                             "timing": self.hil.last_timing,
+                             "runtime": self.hil.last_runtime,
+                             "exec": self.hil.last_exec,
+                             "counters": self.hil.last_counters},
+            }

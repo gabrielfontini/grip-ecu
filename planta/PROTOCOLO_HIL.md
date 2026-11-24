@@ -34,15 +34,24 @@ Formato Python `struct`: `<5fII`, 28 bytes.
    (pneu > 140 °C), bit 2 planta sem TSC1 há mais de 100 ms
 7. sequência da planta
 
-A planta envia essa mensagem a cada 10 ms. No firmware atual, velocidades e
+A planta envia essa mensagem a cada 10 ms. No firmware padrão, velocidades e
 torques de controle chegam pelo CAN/J1939; a mensagem HIL fornece atrito,
 flags e heartbeat independente, evitando que o canal HIL substitua o objeto
 de avaliação do driver CAN.
 
+**Plano B sem CAN** (`make firmware-hil`, ou seja, `ECU_WHEEL_SOURCE_HIL=1`):
+a tHilRx copia velocidades, demanda e torque desta mensagem para o estado do
+veículo (sob `state_mutex`) e a tCanTx deixa de transmitir; a planta usa a
+0x81 como comando (`--actuator hil`). Estimador, controle, timer, event group
+e mailboxes não mudam.
+
 ### 0x81 — comando do atuador, ECU para PC
 
-Formato `<2fII`, 16 bytes: limite de torque [%], slip, flags do sistema e
-sequência do controle. É enviado a cada 10 ms.
+Formato `<2fIII`, 20 bytes: limite de torque [%], slip, flags do sistema,
+sequência do controle e `input_sequence`, a sequência do dado de planta que o
+controle usou. No plano B ela é a sequência da 0x01, e a planta mede a ida e
+volta de cada quadro (PC → ECU → PC). É enviado a cada 10 ms. Firmware
+anterior ao M2 mandava 16 bytes, sem o último campo; a planta aceita os dois.
 
 ### 0x82 — diagnóstico, ECU para PC
 
@@ -56,11 +65,16 @@ Formato `<9I2H9H3H`, 64 bytes:
   `ecu_diag.h`;
 - mensagens HIL perdidas, bytes RX descartados e timeouts de TX UART.
 
-É enviado a cada 1 s.
+### Cadência das mensagens 0x82–0x86
+
+A tDiagnostics roda a cada 200 ms e envia **uma** mensagem por ativação, em
+rodízio (0x82, 0x83, 0x84, 0x85, 0x86). Cada uma sai a 1 Hz, e a tHilTx nunca
+tem mais de um quadro de diagnóstico (≤ 72 B) à frente da 0x81 de 10 ms. No
+M1 as três saíam juntas e a RTA dava R = 24,4 ms > D = 10 ms para a tHilTx.
 
 ### 0x83 — temporização, ECU para PC
 
-Formato `<9H9H4I4B2I`, 64 bytes, a cada 1 s (tarefas na ordem de `ecu_diag.h`):
+Formato `<9H9H4I4B2I`, 64 bytes (tarefas na ordem de `ecu_diag.h`):
 
 - `wcet_us[9]`: maior tempo início→fim de cada ativação (DWT, inclui preempção);
 - `release_jitter_us[9]`: maior desvio do intervalo entre ativações em relação ao período (TIM2);
@@ -71,9 +85,30 @@ Formato `<9H9H4I4B2I`, 64 bytes, a cada 1 s (tarefas na ordem de `ecu_diag.h`):
 
 ### 0x84 — run-time stats, ECU para PC
 
-Formato `<I9H4H`, 30 bytes, a cada 1 s: janela [µs], CPU por tarefa em ‰
+Formato `<I9H4H`, 30 bytes: janela [µs], CPU por tarefa em ‰
 (mesma ordem), Idle, `Tmr Svc`, outras e número de tarefas do kernel. Vem de
 `uxTaskGetSystemState` com o contador TIM2 de 1 MHz.
+
+### 0x85 — tempos de execução e de resposta, ECU para PC (M2)
+
+Formato `<9H9H9H3H`, 60 bytes:
+
+- `exec_max[9]`, `exec_avg[9]` em 0,1 µs: **C** de cada ativação, tempo de CPU
+  da própria tarefa (DWT; os hooks `traceTASK_SWITCHED_IN/OUT` param o relógio
+  enquanto ela está preemptada por outra tarefa);
+- `response_max_us[9]`: **R**, da liberação ao fim (TIM2). Periódicas: a partir
+  do tick que as liberou (hook de tick); tCanRx: timestamp da ISR FDCAN;
+  tSafety: timestamp da ISR do B1; demais esporádicas: início da ativação;
+- maior trecho com o scheduler suspenso (0,1 µs), bordas do B1 vistas pela ISR
+  e acionamentos aceitos depois do debounce.
+
+### 0x86 — contadores e bloqueio, ECU para PC (M2)
+
+Formato `<9I9H9BB`, 64 bytes: ativações por tarefa (nº de amostras), maior
+seção crítica no `state_mutex` por tarefa (0,1 µs), maior espera para obtê-lo
+por tarefa (µs, satura em 255) e timeouts do mutex.
+
+Os valores máximos são acumulados desde o reset da placa.
 
 Frames inválidos, versão desconhecida, comprimento
 maior que 64 ou CRC incorreto são descartados pelo parser ressíncrono.

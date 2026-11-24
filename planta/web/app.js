@@ -207,8 +207,10 @@ function renderPanels(s) {
   $('cpu-load').textContent = runtime.cpu_load_pct !== undefined ? `${fmt(runtime.cpu_load_pct, 1)}%` : '—';
   if (timing.tasks) {
     $('timing-src').textContent = 'medido na NUCLEO (DWT/TIM2)';
+    const exec = (s.ecu_exec || {}).tasks || [];
     $('task-rows').innerHTML = timing.tasks.map((task, i) => `
-      <tr><td>${task.name}</td><td>${task.wcet_us}</td><td>${task.jitter_us}</td>
+      <tr><td>${task.name}</td><td>${exec[i] ? fmt(exec[i].exec_max_us, 1) : '—'}</td>
+      <td>${exec[i] ? exec[i].response_max_us : task.wcet_us}</td><td>${task.jitter_us}</td>
       <td>${cpu[task.name] !== undefined ? fmt(cpu[task.name], 1) : '—'}</td>
       <td class="${stacks[i] !== undefined && stacks[i] < 40 ? 'warn' : ''}">${stacks[i] ?? '—'}</td></tr>`).join('');
     $('e2e-max').textContent = `${timing.e2e_latency_us_max} µs`;
@@ -216,7 +218,7 @@ function renderPanels(s) {
     $('bus-ec').textContent = `${timing.can_tec} / ${timing.can_rec}`;
     $('bus-state').textContent = timing.can_bus_off ? 'BUS-OFF' : timing.can_error_passive ? 'PASSIVE' : 'ACTIVE';
   } else if (!s.connected.hil) {
-    $('task-rows').innerHTML = '<tr><td colspan="5" style="color:var(--faint);text-align:left">Conecte a VCP (--serial-port) para ver WCET, jitter e pilhas.</td></tr>';
+    $('task-rows').innerHTML = '<tr><td colspan="6" style="color:var(--faint);text-align:left">Conecte a VCP (--serial-port) para ver WCET, jitter e pilhas.</td></tr>';
   }
   $('heap-min').textContent = diag.minimum_free_heap_bytes !== undefined ? `${diag.minimum_free_heap_bytes} B` : '—';
   $('btn-lat').textContent = diag.button_latency_us_max ? `${diag.button_latency_us_max} µs` : '—';

@@ -78,6 +78,41 @@ class HilTests(unittest.TestCase):
         self.assertAlmostEqual(runtime["cpu_load_pct"], 12.0)
         self.assertEqual(runtime["kernel_task_count"], 13)
 
+    def test_exec_and_counters_layout_matches_firmware(self) -> None:
+        exec_max = [10 * (i + 1) for i in range(9)]       # 0.1 us units
+        exec_avg = [5 * (i + 1) for i in range(9)]
+        response = [100 + i for i in range(9)]
+        payload = struct.pack("<9H9H9H3H", *exec_max, *exec_avg, *response, 123, 7, 3)
+        self.assertEqual(len(payload), 60)
+        message = hil_protocol.Parser().feed(hil_protocol.encode(hil_protocol.MSG_EXEC, 2, payload))[0]
+        decoded = hil_protocol.decode_exec(message)
+        self.assertIsNotNone(decoded)
+        self.assertEqual(decoded["tasks"][2]["name"], "tTractionCtrl")
+        self.assertAlmostEqual(decoded["tasks"][2]["exec_max_us"], 3.0)
+        self.assertAlmostEqual(decoded["tasks"][2]["exec_avg_us"], 1.5)
+        self.assertEqual(decoded["tasks"][2]["response_max_us"], 102)
+        self.assertAlmostEqual(decoded["scheduler_lock_max_us"], 12.3)
+        self.assertEqual((decoded["button_edges"], decoded["button_accepted"]), (7, 3))
+
+        payload = struct.pack("<9I9H9BB", *range(1000, 1009), *range(20, 29), *range(1, 10), 0)
+        self.assertEqual(len(payload), 64)
+        message = hil_protocol.Parser().feed(hil_protocol.encode(hil_protocol.MSG_EXEC_COUNTERS, 3, payload))[0]
+        counters = hil_protocol.decode_counters(message)
+        self.assertIsNotNone(counters)
+        self.assertEqual(counters["tasks"][0]["activations"], 1000)
+        self.assertAlmostEqual(counters["tasks"][0]["mutex_hold_max_us"], 2.0)
+        self.assertEqual(counters["tasks"][8]["mutex_wait_max_us"], 9)
+
+    def test_actuator_echoes_plant_sequence(self) -> None:
+        old = hil_protocol.HilMessage(hil_protocol.MSG_ACTUATOR_COMMAND, 1,
+                                      struct.pack("<2fII", 40.0, 0.1, 4, 9))
+        self.assertNotIn("input_sequence", hil_protocol.decode_actuator(old))
+        new = hil_protocol.HilMessage(hil_protocol.MSG_ACTUATOR_COMMAND, 1,
+                                      struct.pack("<2fIII", 40.0, 0.1, 4, 9, 1234))
+        decoded = hil_protocol.decode_actuator(new)
+        self.assertEqual(decoded["input_sequence"], 1234)
+        self.assertAlmostEqual(decoded["torque_limit_pct"], 40.0)
+
     def test_plant_flags_travel_in_plant_state(self) -> None:
         frame = hil_protocol.encode_plant_state(1.0, 1.0, 0.0, 0.0, 0.2,
                                                 FLAG_LOW_MU_EVENT | FLAG_TYRE_OVERHEAT, 1)

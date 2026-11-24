@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from collections import deque
 import errno
 import socket
 import struct
+import threading
 import time
-from typing import Any
+from typing import Any, Callable
 
 from . import hil_protocol, j1939
 
@@ -18,15 +20,40 @@ class SocketCanAdapter:
         self.interface = interface
         self.socket: socket.socket | None = None
         self.error: str | None = None
+        self._inbox: deque[tuple[float, int, bytes]] = deque(maxlen=4096)
+        self._stop = threading.Event()
+        self._reader: threading.Thread | None = None
         if not interface:
             return
         try:
             can_socket = socket.socket(socket.PF_CAN, socket.SOCK_RAW, socket.CAN_RAW)
-            can_socket.setblocking(False)
+            can_socket.settimeout(0.05)
             can_socket.bind((interface,))
             self.socket = can_socket
         except OSError as exc:
             self.error = f"SocketCAN {interface}: {exc}"
+            return
+        # Dedicated reader: each frame is timestamped on arrival, so the
+        # plant measures the TSC1 period with sub-ms resolution instead of
+        # the 10 ms granularity of its own loop.
+        self._reader = threading.Thread(target=self._read_loop, name="can-rx", daemon=True)
+        self._reader.start()
+
+    def _read_loop(self) -> None:
+        size = struct.calcsize(self.FRAME_FORMAT)
+        while not self._stop.is_set() and self.socket is not None:
+            try:
+                raw = self.socket.recv(size)
+            except socket.timeout:
+                continue
+            except OSError as exc:
+                if not self._stop.is_set():
+                    self.error = f"SocketCAN RX: {exc}"
+                return
+            now = time.monotonic()
+            can_id, length, data = struct.unpack(self.FRAME_FORMAT, raw)
+            if can_id & j1939.CAN_EFF_FLAG:
+                self._inbox.append((now, can_id & 0x1FFFFFFF, data[:length]))
 
     @property
     def connected(self) -> bool:
@@ -42,35 +69,40 @@ class SocketCanAdapter:
         try:
             self.socket.send(frame)
             return True
+        except socket.timeout:
+            return False
         except OSError as exc:
             if exc.errno not in (errno.ENOBUFS, errno.EAGAIN):
                 self.error = f"SocketCAN TX: {exc}"
             return False
 
-    def receive(self, limit: int = 20) -> list[tuple[int, bytes]]:
-        frames: list[tuple[int, bytes]] = []
-        if self.socket is None:
-            return frames
-        for _ in range(limit):
-            try:
-                raw = self.socket.recv(struct.calcsize(self.FRAME_FORMAT))
-            except BlockingIOError:
-                break
-            except OSError as exc:
-                self.error = f"SocketCAN RX: {exc}"
-                break
-            can_id, length, data = struct.unpack(self.FRAME_FORMAT, raw)
-            if can_id & j1939.CAN_EFF_FLAG:
-                frames.append((can_id & 0x1FFFFFFF, data[:length]))
+    def receive(self, limit: int = 20) -> list[tuple[float, int, bytes]]:
+        """Frames received since the last call: (arrival time, id, data)."""
+        frames: list[tuple[float, int, bytes]] = []
+        while self._inbox and len(frames) < limit:
+            frames.append(self._inbox.popleft())
         return frames
 
     def close(self) -> None:
+        self._stop.set()
+        if self._reader is not None:
+            self._reader.join(timeout=0.5)
         if self.socket is not None:
             self.socket.close()
             self.socket = None
 
 
 class SerialHilAdapter:
+    """ST-LINK VCP link: plant frames out (0x01), ECU frames in (0x81-0x86).
+
+    Every supervision message (0x82-0x86) is handed to `on_message` so the
+    engine can log it. Each 0x81 carries the sequence of the plant frame the
+    ECU used; the first 0x81 that echoes a sequence closes a plant-side round
+    trip (PC -> USB/VCP -> ECU tasks -> VCP/USB -> PC), kept in `e2e_ms`.
+    """
+
+    E2E_WINDOW = 4096
+
     def __init__(self, port: str | None, baudrate: int = 115200) -> None:
         self.port = port
         self.serial: Any = None
@@ -79,17 +111,51 @@ class SerialHilAdapter:
         self.last_diagnostics: dict[str, object] = {}
         self.last_timing: dict[str, object] = {}
         self.last_runtime: dict[str, object] = {}
+        self.last_exec: dict[str, object] = {}
+        self.last_counters: dict[str, object] = {}
         self.last_actuator: dict[str, float | int] = {}
+        self.new_actuators: list[tuple[float, dict[str, float | int]]] = []
+        self.on_message: Callable[[str, dict[str, object]], None] | None = None
         self.rx_frames = 0
         self.tx_frames = 0
+        self.actuator_frames = 0
+        self._sent: dict[int, float] = {}
+        self._last_echo = -1
+        self.e2e_ms: deque[float] = deque(maxlen=self.E2E_WINDOW)
+        self.e2e_count = 0
+        self.e2e_max_ms = 0.0
+        # Frames are read and timestamped by a dedicated thread as soon as
+        # they arrive; the 100 Hz loop only drains this inbox.
+        self._inbox: deque[tuple[float, hil_protocol.HilMessage]] = deque()
+        self._reader: threading.Thread | None = None
+        self._stop = threading.Event()
         if not port:
             return
         try:
             import serial  # type: ignore[import-not-found]
-            self.serial = serial.Serial(port, baudrate=baudrate, timeout=0,
+            self.serial = serial.Serial(port, baudrate=baudrate, timeout=0.005,
                                         write_timeout=0.02)
         except (ImportError, OSError, ValueError) as exc:
             self.error = f"HIL serial {port}: {exc}"
+            return
+        self._reader = threading.Thread(target=self._read_loop, name="hil-rx", daemon=True)
+        self._reader.start()
+
+    def _read_loop(self) -> None:
+        while not self._stop.is_set() and self.serial is not None:
+            try:
+                data = self.serial.read(1)
+                if data and self.serial.in_waiting:
+                    data += self.serial.read(self.serial.in_waiting)
+            except (OSError, TypeError, AttributeError) as exc:
+                if not self._stop.is_set():
+                    self.error = f"HIL serial RX: {exc}"
+                return
+            if not data:
+                continue
+            now = time.monotonic()
+            for message in self.parser.feed(data):
+                self._inbox.append((now, message))
 
     @property
     def connected(self) -> bool:
@@ -107,38 +173,63 @@ class SerialHilAdapter:
         try:
             self.serial.write(frame)
             self.tx_frames += 1
+            self._sent[sequence & 0xFFFFFFFF] = time.monotonic()
+            if len(self._sent) > 256:
+                for key in sorted(self._sent)[:128]:
+                    del self._sent[key]
             return True
         except (OSError, TimeoutError) as exc:
             self.error = f"HIL serial TX: {exc}"
             return False
 
+    def _actuator(self, now: float, actuator: dict[str, float | int]) -> None:
+        self.last_actuator = actuator
+        self.actuator_frames += 1
+        self.new_actuators.append((now, actuator))
+        echo = actuator.get("input_sequence")
+        if echo is None or echo == self._last_echo:
+            return
+        self._last_echo = int(echo)
+        sent = self._sent.pop(int(echo), None)
+        if sent is not None:
+            latency = (now - sent) * 1000.0
+            self.e2e_ms.append(latency)
+            self.e2e_count += 1
+            self.e2e_max_ms = max(self.e2e_max_ms, latency)
+
+    def e2e_stats(self) -> dict[str, float | int | None]:
+        values = sorted(self.e2e_ms)
+        if not values:
+            return {"count": 0, "max_ms": None, "p50_ms": None, "p99_ms": None}
+        return {"count": self.e2e_count, "max_ms": self.e2e_max_ms,
+                "min_ms": values[0], "mean_ms": sum(values) / len(values),
+                "p50_ms": values[len(values) // 2],
+                "p99_ms": values[min(len(values) - 1, int(len(values) * 0.99))]}
+
     def poll(self) -> None:
-        if not self.connected:
-            return
-        try:
-            waiting = int(self.serial.in_waiting)
-            data = self.serial.read(min(waiting, 512)) if waiting else b""
-        except OSError as exc:
-            self.error = f"HIL serial RX: {exc}"
-            return
-        for message in self.parser.feed(data):
+        while self._inbox:
+            now, message = self._inbox.popleft()
             self.rx_frames += 1
             actuator = hil_protocol.decode_actuator(message)
-            diagnostics = hil_protocol.decode_diagnostics(message)
-            timing = hil_protocol.decode_timing(message)
-            runtime = hil_protocol.decode_runtime(message)
-            if runtime is not None:
-                self.last_runtime = runtime
             if actuator is not None:
-                self.last_actuator = actuator
-            if diagnostics is not None:
-                diagnostics["received_at"] = time.monotonic()
-                self.last_diagnostics = diagnostics
-            if timing is not None:
-                self.last_timing = timing
+                self._actuator(now, actuator)
+                continue
+            entry = hil_protocol.DECODERS.get(message.message_type)
+            if entry is None:
+                continue
+            kind, decoder = entry
+            decoded = decoder(message)
+            if decoded is None:
+                continue
+            decoded["received_at"] = now
+            setattr(self, f"last_{kind}", decoded)
+            if self.on_message is not None:
+                self.on_message(kind, decoded)
 
     def close(self) -> None:
+        self._stop.set()
+        if self._reader is not None:
+            self._reader.join(timeout=0.5)
         if self.serial is not None:
             self.serial.close()
             self.serial = None
-
