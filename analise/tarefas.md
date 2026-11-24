@@ -16,7 +16,7 @@ stream buffer ou notificação.
 | 5 | `tHilRx` | esporádica (stream UART) | 10 ms³ | 10 ms | heartbeat/atrito da planta atrasados | soft |
 | 4 | `tHilCtrl` | periódica | 10 ms | 10 ms | supervisão HIL atrasada | soft |
 | 3 | `tHilTx` | esporádica (fila HIL) | 10 ms | 10 ms | telemetria atrasada/descartada (contada) | soft |
-| 2 | `Tmr Svc` | timer do FreeRTOS | — | — | retenção de 150 ms termina alguns ms depois | soft |
+| 2 | `Tmr Svc` | timer do FreeRTOS (xTimerReset a cada 5 ms na intervenção) | 5 ms | 20 ms⁵ | retenção de 150 ms termina alguns ms depois (lado seguro) | soft |
 | 1 | `tDiagnostics` | periódica | 200 ms⁴ | 200 ms | diagnóstico atrasado | soft |
 
 ¹ HRW + EEC1 a 20 ms e EBC2 a 100 ms dão 110 frames/s; Tmin adotado de 2,5 ms
@@ -27,6 +27,13 @@ evento (B1 ou bus-off), que é o requisito esporádico de prazo curto.
 ⁴ M2: era 1000 ms com as três mensagens de diagnóstico juntas; agora envia uma
 mensagem por ativação (0x82–0x86 em rodízio), cada uma a 1 Hz, para limitar o
 tempo de linha à frente da 0x81 na tHilTx.
+⁵ M2 (feedback do M1): o M1 usava D = 5 ms com prioridade 2, abaixo de tarefas
+com D = 10 ms, o que contradiz o DM. O único efeito de atrasar o Tmr Svc é
+o callback do `tmSlipHold` limpar `SLIP_HOLD` mais tarde, ou seja, a retenção de
+150 ms dura um pouco mais e o limite de torque fica ativo por mais tempo — o
+lado seguro. Por isso ele é soft com D = 20 ms (≤ 13 % da retenção); como
+20 ms > 10 ms, a prioridade 2 passa a seguir o DM. Como R ≤ T (5 ms), a
+análise clássica com D > T continua válida.
 
 **Deadline Monotonic:** a ordem segue D crescente: 2,5 ms → 5 ms → 10 ms →
 200 ms. Desempates com mesmo D:

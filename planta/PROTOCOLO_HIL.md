@@ -1,6 +1,6 @@
 # Protocolo HIL pela VCP
 
-Transporte: LPUART1/VCP, 115200 bit/s, 8N1. Todos os inteiros e `float32`
+Transporte: LPUART1/VCP, 230400 bit/s, 8N1 (115200 até o M1; ver `docs/mudancas.md`). Todos os inteiros e `float32`
 IEEE-754 são little-endian. O tamanho máximo de payload é 64 bytes.
 
 ## Quadro

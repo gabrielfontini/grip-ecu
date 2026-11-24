@@ -14,8 +14,8 @@ jitter, pilhas e uso de CPU medidos na placa.
 | `planta/` | planta virtual Python, painel web, protocolo HIL e parâmetros com fontes |
 | `modelo/` | diagramas SysML/UML |
 | `analise/` | tarefas, RTA, dimensionamento de filas e memória |
-| `ensaios/` | logs `candump`, CSV da planta, capturas do analisador lógico |
-| `docs/` | rastreabilidade R1–R11, proposta M0 (`propostagf.pdf`), M1 (`M1_Modelagem_e_Analise.pdf`), M2 (`M2_Integracao_e_Medicoes.pdf`) |
+| `ensaios/` | um diretório por ensaio: CSV da planta, mensagens da ECU, `candump`, medições |
+| `docs/` | rastreabilidade R1–R11, `mudancas.md`, proposta M0 (`propostagf.pdf`), M1 (`M1_Modelagem_e_Analise.pdf`), M2 (`M2_Integracao_e_Medicoes.pdf`) |
 | `tests/` | testes de host (controlador, J1939, protocolo HIL) |
 | `tools/` | scripts do PC: subir o C3CAN e conferir o teste de fumaça |
 
@@ -35,27 +35,36 @@ jitter, pilhas e uso de CPU medidos na placa.
 | TRACE_CTRL | PB5 | duração da tarefa de controle |
 | TRACE_E2E | PA8 | chegada HRW/EBC2 na ISR → fim do controle |
 
-### Ligação com o C3CAN
+### Ligação com o C3CAN (montagem validada no M2)
+
+Os dois nós usam o mesmo transceiver, o **SN65HVD251 (VP251)**, alimentado em
+**5 V**. A entrada D aceita os 3,3 V do MCU direto (nível TTL, VIH ≥ 2 V); a saída
+R vai a 5 V e passa por um divisor 1 kΩ/2 kΩ (5 V × 2/3 = 3,33 V) antes do pino
+de RX, porque nem o ESP32-C3 nem a NUCLEO devem receber 5 V.
 
 ```text
- NUCLEO-G431RB          transceiver 3,3 V            par trançado            C3CAN (ESP32-C3)
- PA12 FDCAN1_TX ──────► TXD/CTX                                                MCP2551
- PA11 FDCAN1_RX ◄────── RXD/CRX     CANH ───────────────────────────── CANH
- 3V3 ────────────────── VCC         CANL ───────────────────────────── CANL     USB ─► PC
- GND ─────────────────── GND ────── GND ────────────────────────────── GND
-                         120 Ω entre CANH-CANL               120 Ω entre CANH-CANL
+ NUCLEO-G431RB         SN65HVD251 (5 V)                               SN65HVD251 (5 V)      C3CAN (ESP32-C3)
+ PA12 FDCAN1_TX ─────► 1 D                                            D 1 ◄───── GPIO4 TWAI_TX
+ PA11 FDCAN1_RX ◄─┬─1k─ 4 R      7 CANH ────── par trançado ────── CANH 7      R 4 ─1k─┬─► GPIO6 TWAI_RX
+                  2k              6 CANL ──────────────────────────── CANL 6              2k
+                  ┴ GND           8 Rs ─ GND                     GND ─ Rs 8               ┴ GND
+ 5V (CN6) ─────────── 3 VCC + 100 nF            120 Ω       120 Ω            VCC 3 ─── 5V da placa do ESP
+ GND ──────────────── 2 GND ─────────────────── GND comum ──────────────── GND 2 ─── GND      USB ─► PC
 ```
 
-- O MCU **não** pode ir direto ao barramento: use um transceiver alimentado em
-  3,3 V (SN65HVD230, TJA1051T/3, MCP2562 com VIO = 3,3 V…).
-- Terminação de 120 Ω nas **duas** pontas. Com tudo desligado, CANH–CANL deve
-  medir ≈ 60 Ω. Muitos módulos SN65HVD230 já trazem o resistor; o C3CAN tem
-  terminação selecionável.
-- GND comum entre a NUCLEO, o transceiver e o C3CAN.
-- Bitrate 500 kbit/s nos dois lados (`-s6` no C3CAN).
+- Terminação de 120 Ω nas **duas** pontas: com tudo desligado, CANH–CANL ≈ 60 Ω.
+- Rs (pino 8) no GND = modo de alta velocidade; acima de ~0,75·VCC o chip entra
+  em standby e para de transmitir.
+- GND comum entre a NUCLEO, os transceivers e o C3CAN (as duas placas no mesmo PC).
+- Bitrate 500 kbit/s nos dois lados (`-s6` no C3CAN, `./tools/c3can_up.sh`).
 - O C3CAN e a VCP da NUCLEO aparecem ambos como `/dev/ttyACM*`; use os nomes
   estáveis de `/dev/serial/by-id/` (`*Espressif*` = C3CAN,
   `*STMicroelectronics*` = NUCLEO).
+- Histórico: a proposta citava SN65HVD230 (3,3 V) na NUCLEO e o C3CAN usava um
+  MCP2551. Na bancada do M2 o SN65HVD230 do lado da NUCLEO estava com o driver de
+  CANH sem saída (recebia, mas não transmitia) e o MCP2551 a 5 V ligado direto ao
+  ESP32-C3 era um risco ao GPIO; os dois lados passaram para o SN65HVD251 com o
+  divisor acima. Diagnóstico em `docs/mudancas.md`.
 
 ## Passo 1 — validar o circuito CAN (teste de fumaça)
 
@@ -105,7 +114,8 @@ precisa de Node nem de internet. Veja `planta/README.md`.
   TSEG1 27, TSEG2 6, SJW 4 (34 tq, ponto de amostragem 82,4 %).
 - FDCAN1 IT0 (RX) prioridade 6; IT1 (warning/passive/bus-off) prioridade 7;
   EXTI B1 5; LPUART1 7. Todas ≥ `configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY` (5).
-- LPUART1/VCP 115200 8N1 por interrupção.
+- LPUART1/VCP por interrupção: o CubeMX abre a 115200 e `HilUart_Start()` reabre a
+  **230400 8N1** (`HIL_UART_BAUD`, ver `docs/mudancas.md`). O `can_smoke_test` fica em 115200.
 - TIM2 livre a 1 MHz: timestamps, jitter e run-time stats.
 
 ## Fluxo funcional
@@ -119,7 +129,7 @@ planta Python ─SocketCAN─► C3CAN ─CAN 500k/J1939─► FDCAN1 ISR ─►
    │                                                   │
    └───────────── TSC1 10 ms ◄── tCanTx (gatekeeper) ◄─┘
 
-planta ◄─VCP/LPUART1─► tHilRx / tHilCtrl / tHilTx  (CRC-16, 0x01, 0x81–0x84)
+planta ◄─VCP/LPUART1 230400─► tHilRx / tHilCtrl / tHilTx  (CRC-16, 0x01, 0x81–0x86)
 B1/PC13 EXTI ─► xTaskNotifyFromISR ─► tSafety (inibição manual, bus-off, dados vencidos)
 ```
 
