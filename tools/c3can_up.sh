@@ -27,6 +27,14 @@ DEV=$(readlink -f "$DEV")
 
 STLINK=$(ls /dev/serial/by-id/*STMicroelectronics* 2>/dev/null | head -n1 || true)
 
+# Uma regra udev (esp-tin@/c3can@) pode já ter aberto o adaptador com outro
+# bitrate (ex.: -b43A301 = 250k). Para o serviço antes, senão o ExecStopPost
+# dele derruba o can0 recém-criado e o udev o reabre a 250k.
+for unit in $(systemctl list-units --plain --no-legend 'esp-tin@*' 'c3can@*' 2>/dev/null | awk '{print $1}'); do
+  echo "Parando $unit (abriu o adaptador com outro bitrate)."
+  sudo systemctl stop "$unit" || true
+done
+
 if ip link show "$IFACE" &>/dev/null; then
   echo "$IFACE já existe; derrubando antes de recriar."
   sudo ip link set "$IFACE" down || true

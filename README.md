@@ -15,7 +15,7 @@ jitter, pilhas e uso de CPU medidos na placa.
 | `modelo/` | diagramas SysML/UML |
 | `analise/` | tarefas, RTA, dimensionamento de filas e memória |
 | `ensaios/` | logs `candump`, CSV da planta, capturas do analisador lógico |
-| `docs/` | rastreabilidade R1–R11, proposta M0 (`propostagf.pdf`), M1 (`M1_Modelagem_e_Analise.pdf`) e relatórios |
+| `docs/` | rastreabilidade R1–R11, proposta M0 (`propostagf.pdf`), M1 (`M1_Modelagem_e_Analise.pdf`), M2 (`M2_Integracao_e_Medicoes.pdf`) |
 | `tests/` | testes de host (controlador, J1939, protocolo HIL) |
 | `tools/` | scripts do PC: subir o C3CAN e conferir o teste de fumaça |
 
@@ -87,7 +87,12 @@ python3 run_dashboard.py --can-interface can0 \
 ```
 
 Sem hardware, `python3 run_dashboard.py` roda com uma ECU virtual que usa os
-mesmos limiares (12 % / 8 %). O painel abre em `http://127.0.0.1:8765` e não
+mesmos limiares (12 % / 8 %).
+
+**Plano B sem barramento CAN:** `make firmware-hil flash-hil` grava a variante em
+que as velocidades chegam no quadro de planta 0x01 pela VCP e o comando volta na
+0x81; rode a planta com `--actuator hil --serial-port …` (sem `--can-interface`).
+Tarefas, objetos do núcleo e medições são os mesmos; só a entrada e a saída mudam. O painel abre em `http://127.0.0.1:8765` e não
 precisa de Node nem de internet. Veja `planta/README.md`.
 
 ## Configuração do CubeMX
@@ -139,7 +144,8 @@ Com `arm-none-eabi-gcc` no `PATH` (STM32CubeIDE ou STM32CubeCLT):
 make firmware      # firmware/traction_ecu/build/traction_ecu.elf
 make smoke-test    # firmware/can_smoke_test/build/can_smoke_test.elf
 make flash         # grava via STM32_Programmer_CLI (ST-LINK)
-make test          # testes C de host + 14 testes da planta
+make test          # testes C de host + testes da planta
+make m2            # PDF do M2 a partir dos ensaios de docs/m2/config.json
 ```
 
 Os Makefiles de linha de comando (`firmware/stm32g431.mk`) não dependem da
@@ -156,11 +162,18 @@ selecione `firmware/traction_ecu` (e, se quiser, `firmware/can_smoke_test`).
 - Firmware do C3CAN — projeto próprio separado (ESP-IDF), usado apenas como
   ferramenta de bancada.
 
-## Próximas medições de bancada
+## Ensaios e medições (M2)
 
-1. `candump -l` com HRW/EBC2/EEC1/TSC1 → `ensaios/`.
-2. Analisador lógico em PB10, PB5 e PA8: C da ISR, C do controle e latência
-   fim a fim; comparar com a mensagem HIL 0x83 (DWT/TIM2).
-3. Preencher `analise/rta_preliminar.md` com R medido × R analítico.
-4. Registrar heap mínimo, high-water marks e CPU por tarefa (0x82/0x84) no
-   pior cenário (`split_mu` + rajada `cangen`).
+```bash
+cd planta
+python3 run_ensaio.py --name e8_carga --scenario split_mu --slip-every 5 \
+    --duration 300 --can-interface can0 --serial-port auto --reset-ecu
+python3 ../analise/medicoes.py ../ensaios/<data>_e8_carga   # tabelas + RTA medida
+cd .. && make m2                                             # docs/M2_Integracao_e_Medicoes.pdf
+```
+
+A ECU mede na placa, e manda pela VCP, o C de cada tarefa sem preempção (DWT +
+hooks de troca de contexto), o R desde a liberação, o jitter, o bloqueio no
+mutex, as pilhas, o heap e a CPU por tarefa (mensagens 0x82–0x86, ver
+`planta/PROTOCOLO_HIL.md`). Roteiro completo, inclusive o osciloscópio, em
+`ensaios/README.md`.

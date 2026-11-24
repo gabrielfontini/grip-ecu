@@ -1,0 +1,9 @@
+{
+ "data": "24/11/2026",
+ "video": "",
+ "ensaio_principal": "",
+ "ensaio_malha": "",
+ "margem": 1.2,
+ "falta_extra": [],
+ "declaracao_ia": "Usei o assistente Claude (Anthropic) no Claude Code para revisar o firmware, escrever a instrumentação de medição (ecu_diag.c, mensagens 0x85/0x86), o executor de ensaios, os scripts de análise e o gerador deste documento. Os ensaios de bancada, as medições e as decisões de projeto são meus, e conferi o código antes de cada commit."
+}

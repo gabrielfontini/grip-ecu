@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Projeto SE2 — M2: Integração e medições</title>
+<style>
+  @page { size: A4; margin: 15mm 14mm 16mm 14mm; }
+  :root { --ink:#1f2933; --muted:#52606d; --line:#cbd2d9; --head:#e8eef6; --warn:#b42318; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: "DejaVu Sans", Arial, sans-serif; color: var(--ink); background:#fff;
+         font-size: 9.6pt; line-height: 1.42; margin: 0; }
+  h1 { font-size: 17pt; margin: 0 0 2mm; }
+  h2 { font-size: 12.5pt; margin: 7mm 0 2mm; padding-bottom: 1mm; border-bottom: 1.5px solid var(--ink);
+       break-after: avoid; }
+  h3 { font-size: 10.5pt; margin: 4.5mm 0 1.5mm; break-after: avoid; }
+  p { margin: 1.2mm 0 2mm; text-align: justify; }
+  ul { margin: 1mm 0 2mm 5mm; padding-left: 3mm; }
+  li { margin: 0.6mm 0; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8.6pt; background:#f3f4f6;
+         padding: 0 2px; border-radius: 2px; }
+  table { border-collapse: collapse; width: 100%; margin: 2mm 0 3mm; font-size: 8.4pt;
+          break-inside: auto; }
+  th, td { border: 0.6px solid var(--line); padding: 1.1mm 1.6mm; vertical-align: top; text-align: left; }
+  th { background: var(--head); font-weight: bold; }
+  tr { break-inside: avoid; }
+  td.n, th.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .bad { color: var(--warn); font-weight: bold; }
+  .ok { color: #1a7f37; font-weight: bold; }
+  figure { margin: 3mm 0 4mm; break-inside: avoid; }
+  figure svg { width: 100%; height: auto; display: block; border: 0.6px solid var(--line); }
+  figcaption { font-size: 8.4pt; color: var(--muted); margin-top: 1.2mm; }
+  .cover { border-bottom: 2px solid var(--ink); padding-bottom: 3mm; margin-bottom: 3mm; }
+  .meta { display: grid; grid-template-columns: 34mm 1fr; gap: 0.6mm 3mm; font-size: 9pt; margin-top: 2mm; }
+  .meta b { color: var(--muted); font-weight: normal; }
+  .box { border: 0.8px solid var(--line); border-left: 3px solid var(--ink); padding: 2mm 3mm;
+         margin: 2mm 0 3mm; background: #f8fafc; break-inside: avoid; }
+  .box.warn { border-left-color: var(--warn); background: #fff7f5; }
+  .formula { font-family: "DejaVu Sans Mono", monospace; font-size: 9pt; text-align: center; margin: 2mm 0; }
+  .pb { break-before: page; }
+  .small { font-size: 8.4pt; color: var(--muted); }
+  .toc { columns: 2; font-size: 9pt; margin: 2mm 0; }
+  .toc div { margin: 0.4mm 0; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4mm; }
+  .cols h3 { margin-top: 1mm; }
+  .pend { color: #9a6700; font-style: italic; }
+  figure img { width: 100%; border: 0.6px solid var(--line); }
+  .imgs { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
+  pre { font-size: 7.6pt; background: #f8fafc; border: 0.6px solid var(--line); padding: 2mm; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="small">Sistemas Embarcados 2 — Engenharia Eletrônica · Projeto da disciplina</div>
+  <h1>Marco M2 — Fatia vertical: integração e medições</h1>
+  <div style="font-size:11pt">ECU de controle de tração com FreeRTOS — planta veicular virtual em malha fechada (HIL)</div>
+  <div class="meta">
+    <b>Integrante</b><span>Gabriel Fontini Ferreira · RA 2253615</span>
+    <b>Placa / RTOS</b><span>NUCLEO-G431RB (STM32G431RB, 170 MHz) · FreeRTOS 10.3.1 / CMSIS-RTOS v2</span>
+    <b>Repositório</b><span>github.com/gabrielfontini/grip-ecu — tag <code>m2</code> · firmware dos ensaios <code>{{FW_REV}}</code></span>
+    <b>Data</b><span>{{DATE}}</span>
+    <b>Vídeo / demonstração</b><span>{{VIDEO}}</span>
+    <b>Fontes deste PDF</b><span><code>planta/run_ensaio.py</code> (ensaios), <code>analise/medicoes.py</code> (tabelas, RTA),
+      <code>docs/m2/</code> (texto) — regerar com <code>make m2</code></span>
+  </div>
+</div>
+
+<h2>Relatório de progresso</h2>
+<div class="cols">
+<div>
+<h3>Feito</h3>
+<ul>
+  <li>Cadeia fim a fim em malha fechada {{CHAIN_SUMMARY}}.</li>
+  <li>Nove tarefas FreeRTOS com os objetos do núcleo da seção 2 usados na cadeia: fila, mutex com herança, mailboxes,
+      stream buffer, event group, notificações e timer.</li>
+  <li>Instrumentação de M2: C por ativação sem preempção (DWT + hooks de troca de contexto), R a partir da liberação
+      (tick/ISR), bloqueio do mutex, scheduler suspenso, ativações (mensagens HIL 0x85/0x86).</li>
+  <li>Achado do M1 corrigido: tDiagnostics envia uma mensagem por ativação (200 ms) e a tHilTx tem no máximo um
+      quadro de 72 B à frente da 0x81 (S: 17,9 → 8,7 ms).</li>
+  <li>Executor de ensaios (<code>run_ensaio.py</code>) e análise automática das evidências (<code>medicoes.py</code>).</li>
+</ul>
+</div>
+<div>
+<h3>Falta (M3)</h3>
+<ul>
+  <li>Ensaios E3–E7 do roteiro: perda de HRW, bus-off, rajada na fila CAN, CRC HIL inválido e B1.</li>
+  <li>Ensaio E9 (prazo perdido de propósito) e degradação da planta registrada em vídeo.</li>
+  <li>C das ISRs medido no osciloscópio (PB10) e confronto final R analítico × R medido de todas as tarefas.</li>
+  <li>Relatório em formato de artigo (≤ 8 páginas), vídeo de 3–5 min, <code>mudancas.md</code> e matriz de
+      rastreabilidade final.</li>
+  {{EXTRA_TODO}}
+</ul>
+</div>
+<div>
+<h3>Riscos</h3>
+<ul>
+  <li><b>Camada física CAN:</b> o C3CAN não funcionou com o MCP2551 (5 V); troca pelo SN65HVD230 (3,3 V).
+      Plano B validado: a mesma cadeia pela VCP (<code>WHEEL_SRC=hil</code>), sem mudar tarefas nem objetos.</li>
+  <li><b>WCET medido a -O0</b> é estimativa por baixo; a RTA usa margem de {{MARGIN_PCT}} sobre o maior C observado.</li>
+  <li><b>Latência USB</b> da VCP entra na ida e volta medida pela planta; a latência da ECU é medida na placa (TIM2).</li>
+  <li><b>Prazo:</b> trabalho individual; ensaios restantes concentrados na semana do M3.</li>
+</ul>
+</div>
+</div>
+
+<h2 class="pb">1. Cadeia fim a fim funcionando</h2>
+<p>{{CHAIN_TEXT}}</p>
+<figure>{{SVG_SEQ}}<figcaption>Figura 1 — Sequência da cadeia principal (modelo do M1): ISR FDCAN → <code>can_rx_queue</code>
+→ tCanRx → <code>state_mutex</code> → tEstimator → tTractionCtrl → <code>control_mailbox</code> → tCanTx → TSC1.</figcaption></figure>
+{{LOOP_FIGS}}
+{{CONTROL_TABLE}}
+{{BENCH_IMAGES}}
+
+<h2 class="pb">2. Objetos do núcleo usados na cadeia</h2>
+<p>Cada objeto abaixo é exercitado no ensaio principal; a última coluna traz a evidência medida (contadores da ECU
+nas mensagens 0x82–0x86).</p>
+<table>
+  <tr><th>Objeto</th><th>Tipo</th><th>Produtor → consumidor</th><th>Por que esse objeto</th><th>Evidência no ensaio</th></tr>
+  {{OBJECT_ROWS}}
+</table>
+<p>Regras mantidas: nenhuma transmissão com o mutex tomado; FDCAN e UART esperam conclusão por notificação com
+timeout (sem espera ocupada); ISRs só usam API <code>FromISR</code>; periódicas usam <code>vTaskDelayUntil</code>.</p>
+
+<h2 class="pb">3. Medições</h2>
+<div class="box"><b>Método.</b> {{METHOD}}</div>
+<h3>3.1 Por tarefa</h3>
+{{TASK_TABLE}}
+<p class="small">C = tempo de CPU da própria ativação (DWT, 170 MHz; os hooks <code>traceTASK_SWITCHED_IN/OUT</code>
+param o relógio enquanto a tarefa está preemptada por outra tarefa; ISRs dentro da ativação continuam contando).
+R = da liberação ao fim (TIM2, 1 µs): periódicas a partir do tick que as liberou (hook de tick), tCanRx a partir
+do timestamp da ISR FDCAN, tSafety a partir da ISR do B1. J = maior desvio do intervalo entre ativações em relação
+a T. Pilha = palavras usadas (tamanho − high-water mark). CPU = run-time stats do FreeRTOS (TIM2) por janela de 1 s.</p>
+<h3>3.2 Sistema</h3>
+{{SYSTEM_TABLE}}
+<h3>3.3 Tempo de resposta fim a fim</h3>
+{{E2E_TABLE}}
+{{SCOPE}}
+<h3>3.4 RTA com os valores medidos</h3>
+<p>A planilha do M1 foi refeita com o C medido × {{MARGIN}} (margem para o que o ensaio não exercitou: caminhos raros,
+cache/flash wait states e a otimização -O0) e o B medido: maior seção crítica de uma tarefa de prioridade menor
+(herança de prioridade: no máximo uma) somada ao maior trecho com o scheduler suspenso. ISRs ainda com os C
+orçados do M1. Planilha: <code>{{RTA_FILE}}</code>.</p>
+{{RTA_TABLE}}
+{{RTA_NOTE}}
+
+<h2>4. Organização do repositório</h2>
+<table>
+  <tr><th>Pasta</th><th>Conteúdo</th></tr>
+  <tr><td><code>firmware/traction_ecu/</code></td><td>projeto CubeIDE da ECU (+ Makefile de linha de comando; <code>make firmware</code>, <code>make firmware WHEEL_SRC=hil</code>)</td></tr>
+  <tr><td><code>planta/</code></td><td>planta virtual Python, painel web, <code>run_ensaio.py</code>, protocolo HIL e parâmetros com fonte</td></tr>
+  <tr><td><code>modelo/</code>, <code>analise/</code></td><td>diagramas SysML/UML; RTA (<code>rta.py</code>), medições (<code>medicoes.py</code>), filas e memória</td></tr>
+  <tr><td><code>ensaios/</code></td><td>uma pasta por ensaio: <code>plant.csv</code>, <code>ecu.jsonl</code>, <code>summary.json</code>, <code>meta.json</code> (commit), <code>medicoes.md</code>, capturas</td></tr>
+  <tr><td><code>docs/</code></td><td>proposta M0, M1, este M2, rastreabilidade R1–R11</td></tr>
+  <tr><td><code>tests/</code>, <code>tools/</code></td><td>testes de host (C e Python, <code>make test</code>); scripts do C3CAN</td></tr>
+</table>
+<p>Reproduzir: <code>make firmware flash</code> → <code>./tools/c3can_up.sh</code> →
+<code>cd planta &amp;&amp; python3 run_ensaio.py --name … --can-interface can0 --serial-port auto</code> →
+<code>make m2</code>. Commits por etapa desde o M1; tag <code>m2</code> no commit deste documento.</p>
+
+<h2>Declaração de uso de ferramentas de IA</h2>
+<p>{{AI_DECLARATION}}</p>
+
+</body>
+</html>
