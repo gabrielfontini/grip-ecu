@@ -174,6 +174,8 @@ selecione `firmware/traction_ecu` (e, se quiser, `firmware/can_smoke_test`).
 
 ## Ensaios e medições (M2)
 
+Vídeo do M2 (cadeia CAN em malha fechada, B1 e medições): https://youtu.be/QzAn1EuN1Sk
+
 ```bash
 cd planta
 python3 run_ensaio.py --name e8_carga --scenario split_mu --slip-every 5 \
