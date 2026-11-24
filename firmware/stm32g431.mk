@@ -49,7 +49,7 @@ INCLUDES := -ICore/Inc \
             -IDrivers/CMSIS/Include
 
 MCU := -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard
-DEFS := -DDEBUG -DUSE_NUCLEO_64 -DUSE_HAL_DRIVER -DSTM32G431xx
+DEFS := -DDEBUG -DUSE_NUCLEO_64 -DUSE_HAL_DRIVER -DSTM32G431xx $(EXTRA_DEFS)
 CFLAGS := $(MCU) $(DEFS) $(INCLUDES) -std=gnu11 $(OPT) -g3 \
           -ffunction-sections -fdata-sections -Wall -fstack-usage \
           --specs=nano.specs -MMD -MP

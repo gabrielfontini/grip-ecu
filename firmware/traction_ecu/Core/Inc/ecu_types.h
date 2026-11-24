@@ -34,7 +34,8 @@ typedef struct
   float torque_limit_pct;
   bool intervention_active;
   bool failsafe_active;
-  uint32_t sequence;
+  uint32_t sequence;         /* control step counter */
+  uint32_t input_sequence;   /* sequence of the plant data used (HIL echo) */
 } EcuControlOutput;
 
 typedef enum

@@ -2,6 +2,7 @@
 firmware/*/Debug/
 firmware/*/Release/
 firmware/*/build/
+firmware/*/build_hil/
 *.launch
 
 # testes de host

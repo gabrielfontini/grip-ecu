@@ -167,13 +167,15 @@ void HilProtocol_MakeActuator(const EcuControlOutput *control,
     float slip_ratio;
     uint32_t flags;
     uint32_t control_sequence;
+    uint32_t input_sequence;
   } ActuatorPayload;
 
   ActuatorPayload payload = {
     .torque_limit_pct = control->torque_limit_pct,
     .slip_ratio = control->slip_ratio,
     .flags = system_flags,
-    .control_sequence = control->sequence
+    .control_sequence = control->sequence,
+    .input_sequence = control->input_sequence
   };
   memset(message, 0, sizeof(*message));
   message->type = HIL_MSG_ACTUATOR_COMMAND;

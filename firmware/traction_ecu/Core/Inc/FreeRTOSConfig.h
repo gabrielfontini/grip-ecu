@@ -173,6 +173,18 @@ void vConfigureTimerForRunTimeStats(void);
 uint32_t ulGetRunTimeCounterValue(void);
 #define portCONFIGURE_TIMER_FOR_RUN_TIME_STATS() vConfigureTimerForRunTimeStats()
 #define portGET_RUN_TIME_COUNTER_VALUE()         ulGetRunTimeCounterValue()
+
+/* M2 instrumentation (ecu_diag.c): the task tag identifies the application
+ * task, the switch hooks stop its DWT clock while it is preempted (C without
+ * interference) and the tick hook timestamps each tick in TIM2 us so the
+ * response time of periodic tasks is measured from the real release. */
+#define configUSE_APPLICATION_TASK_TAG           1
+#undef  configUSE_TICK_HOOK
+#define configUSE_TICK_HOOK                      1
+void EcuDiag_TaskSwitchedIn(void *tag);
+void EcuDiag_TaskSwitchedOut(void *tag);
+#define traceTASK_SWITCHED_IN()  EcuDiag_TaskSwitchedIn((void *)pxCurrentTCB->pxTaskTag)
+#define traceTASK_SWITCHED_OUT() EcuDiag_TaskSwitchedOut((void *)pxCurrentTCB->pxTaskTag)
 /* USER CODE END Defines */
 
 #endif /* FREERTOS_CONFIG_H */

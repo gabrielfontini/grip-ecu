@@ -25,6 +25,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "traction_ecu.h"
+#include "ecu_diag.h"
 
 /* USER CODE END Includes */
 
@@ -83,6 +84,14 @@ void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
 
 /* Private application code --------------------------------------------------*/
 /* USER CODE BEGIN Application */
+void vApplicationTickHook(void);
+
+/* Runs in the SysTick ISR: timestamps the tick (TIM2 us) so ecu_diag can
+ * measure response times of periodic tasks from their real release. */
+void vApplicationTickHook(void)
+{
+  EcuDiag_OnTick();
+}
 
 /* USER CODE END Application */
 
