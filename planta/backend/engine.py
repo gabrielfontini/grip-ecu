@@ -489,7 +489,10 @@ class SimulationEngine:
                 "duration_s": round(now - self.started_at, 2),
                 "plant_elapsed_s": round(state["elapsed_s"], 2),
                 "ecu_command": tsc1,
-                "hil_round_trip": self.hil.e2e_stats(),
+                # the 0x81 echo only matches plant frames in the HIL actuator mode;
+                # on CAN the ECU echoes the CAN frame counter instead
+                "hil_round_trip": (self.hil.e2e_stats() if self.actuator == "hil"
+                                   else {"count": 0}),
                 "hil": {"rx_frames": self.hil.rx_frames, "tx_frames": self.hil.tx_frames,
                         "actuator_frames": self.hil.actuator_frames,
                         "crc_errors": self.hil.parser.crc_errors,

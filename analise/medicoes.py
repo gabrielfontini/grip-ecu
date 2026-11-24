@@ -48,6 +48,11 @@ MUTEX_USERS = ("tCanRx", "tSafety", "tEstimator", "tTractionCtrl", "tHilRx", "tH
 # Modelo de tarefas do firmware M2 (difere do M1 em tDiagnostics e nas
 # mensagens HIL): usado para a RTA com valores medidos.
 T_DIAG_M2_US = 200_000
+# M2: VCP a 230 400 bit/s (feedback do M1 sobre a tHilTx; docs/mudancas.md)
+VCP_BAUD_M2 = 230_400
+# M2: Tmr Svc é soft com D = 20 ms (atrasar o callback só estica a retenção
+# de 150 ms); com D maior que o das tarefas de 10 ms, a prioridade 2 segue o DM.
+D_TMR_SVC_M2_US = 20_000
 HIL_OVERHEAD = 8
 MSG_BYTES_M2 = {"0x81": 20 + HIL_OVERHEAD, "0x82": 64 + HIL_OVERHEAD,
                 "0x83": 64 + HIL_OVERHEAD, "0x84": 30 + HIL_OVERHEAD,
@@ -185,7 +190,12 @@ def rta_measured(tasks: list[dict], system: dict, margin: float) -> dict:
     items = copy.deepcopy(rta.ITEMS)
     sched_lock = system.get("scheduler_lock_max_us") or 0.0
     hil_s = rta.uart_us(max(v for k, v in MSG_BYTES_M2.items() if k != "0x81")
-                        + MSG_BYTES_M2["0x81"])
+                        + MSG_BYTES_M2["0x81"], VCP_BAUD_M2)
+    byte_us = round(rta.uart_us(1, VCP_BAUD_M2), 1)
+    for it in items:                       # IRQ por byte da LPUART1 no novo baud
+        if it.kind == "ISR" and it.name.startswith("LPUART1"):
+            it.T = byte_us
+            it.basis = f"{VCP_BAUD_M2 // 10} B/s com a linha saturada (230 400 bit/s)"
     rows = []
     for it in items:
         if it.kind == "ISR":
@@ -193,9 +203,13 @@ def rta_measured(tasks: list[dict], system: dict, margin: float) -> dict:
         if it.name == "tDiagnostics":
             it.T = it.D = T_DIAG_M2_US
             it.basis = "1 mensagem HIL por ativação (0x82–0x86 em rodízio, 200 ms)"
+        if it.name == "Tmr Svc":
+            it.D = D_TMR_SVC_M2_US
+            it.basis = ("soft: callback atrasado só prolonga a retenção de 150 ms; "
+                        "D = 20 ms > 10 ms mantém a prioridade 2 coerente com o DM")
         if it.name == "tHilTx":
             it.S = round(hil_s)
-            it.basis = "S = tempo de linha de 1 mensagem de diagnóstico + a 0x81 (M2)"
+            it.basis = "S = tempo de linha de 1 mensagem de diagnóstico + a 0x81 a 230 400 bit/s (M2)"
         m = by.get(it.name)
         if m and m["C_max_us"]:
             it.C = math.ceil(m["C_max_us"] * margin)
@@ -329,12 +343,13 @@ def markdown(run_dir: Path, res: dict) -> str:
         lines.append(f"- {label}: **{fmt(s.get(key))}**")
     cmd = s["plant"].get("ecu_command", {})
     rt = s["plant"].get("hil_round_trip", {})
-    lines += [f"- comandos da ECU vistos pela planta: {fmt(cmd.get('received'))}, "
-              f"atrasados > 15 ms: {fmt(cmd.get('late'))}, maior intervalo "
-              f"{fmt(cmd.get('max_interval_ms'))} ms",
-              f"- ida e volta HIL por quadro (PC→ECU→PC): n={fmt(rt.get('count'))}, "
-              f"p50={fmt(rt.get('p50_ms'), 2)} ms, p99={fmt(rt.get('p99_ms'), 2)} ms, "
-              f"máx={fmt(rt.get('max_ms'), 2)} ms"]
+    lines.append(f"- comandos da ECU vistos pela planta: {fmt(cmd.get('received'))}, "
+                 f"atrasados > 15 ms: {fmt(cmd.get('late'))}, maior intervalo "
+                 f"{fmt(cmd.get('max_interval_ms'))} ms")
+    if rt.get("count"):  # only meaningful with the HIL actuator (0x81 echo)
+        lines.append(f"- ida e volta HIL por quadro (PC→ECU→PC): n={fmt(rt.get('count'))}, "
+                     f"p50={fmt(rt.get('p50_ms'), 2)} ms, p99={fmt(rt.get('p99_ms'), 2)} ms, "
+                     f"máx={fmt(rt.get('max_ms'), 2)} ms")
     ev = res["control"]
     lines += ["", "## Malha fechada", "",
               f"{ev['count']} intervenções; menor duração {fmt(ev['min_dur_ms'])} ms "

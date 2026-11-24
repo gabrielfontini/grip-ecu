@@ -33,8 +33,9 @@ MSG_0x83 = 64 + HIL_OVERHEAD          # temporização, 1 s
 MSG_0x84 = 30 + HIL_OVERHEAD          # run-time stats, 1 s
 
 
-def uart_us(nbytes: int) -> float:
-    return nbytes / UART_BYTES_PER_MS * 1000.0
+def uart_us(nbytes: int, baud: int = 115200) -> float:
+    """Tempo de linha [µs] de `nbytes` na VCP em 8N1 (10 bits por byte)."""
+    return nbytes * 10 / baud * 1e6
 
 
 @dataclass
