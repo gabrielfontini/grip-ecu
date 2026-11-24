@@ -43,6 +43,7 @@ TASKS = ("tCanRx", "tEstimator", "tTractionCtrl", "tCanTx", "tSafety",
 PRIO = {"tCanRx": 10, "tSafety": 9, "tEstimator": 8, "tTractionCtrl": 7,
         "tCanTx": 6, "tHilRx": 5, "tHilCtrl": 4, "tHilTx": 3, "Tmr Svc": 2,
         "tDiagnostics": 1}
+ENTRY_SLIP_PCT = 12.0     # limiar de entrada do controle (F2)
 MUTEX_USERS = ("tCanRx", "tSafety", "tEstimator", "tTractionCtrl", "tHilRx", "tHilCtrl")
 
 # Modelo de tarefas do firmware M2 (difere do M1 em tDiagnostics e nas
@@ -157,12 +158,23 @@ def control_events(plant: list[dict]) -> dict:
     """Intervenções do controle de tração vistas no CSV da planta."""
     events, start, start_slip = [], None, 0.0
     prev = 0
-    for row in plant:
+    reactions = []          # slip ≥ 12 % na planta → limite aplicado na planta [ms]
+    above_since = None      # início do trecho contínuo com slip ≥ ENTRY_SLIP_PCT
+    # A planta começa com limite 0 % até chegar o primeiro TSC1; esse trecho
+    # inicial não é uma intervenção do controle.
+    first = next((i for i, r in enumerate(plant) if not int(r["tc_active"])), len(plant))
+    for row in plant[first:]:
         t = float(row["t_s"])
         active = int(row["tc_active"])
         slip = max(float(row["slip_rl_pct"]), float(row["slip_rr_pct"]))
+        if slip >= ENTRY_SLIP_PCT:
+            above_since = t if above_since is None else above_since
+        else:
+            above_since = None
         if active and not prev:
             start, start_slip = t, slip
+            if above_since is not None:
+                reactions.append(round((t - above_since) * 1000.0, 1))
         elif prev and not active and start is not None:
             events.append({"t_on_s": start, "dur_ms": round((t - start) * 1000.0, 1),
                            "slip_on_pct": round(start_slip, 1), "slip_off_pct": round(slip, 1)})
@@ -175,7 +187,12 @@ def control_events(plant: list[dict]) -> dict:
                        "open": True})
     closed = [e for e in events if not e.get("open")]
     ages = [float(r["tsc1_age_ms"]) for r in plant if r["tsc1_age_ms"]]
+    reactions.sort()
     return {"count": len(events), "events": events[:50],
+            "reaction_ms": {"n": len(reactions),
+                            "p50": reactions[len(reactions) // 2] if reactions else None,
+                            "max": reactions[-1] if reactions else None,
+                            "min": reactions[0] if reactions else None},
             "min_dur_ms": min((e["dur_ms"] for e in closed), default=None),
             "cmd_age_max_ms": max(ages) if ages else None,
             "link": plant[-1]["source"] if plant else None,
