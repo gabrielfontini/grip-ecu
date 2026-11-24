@@ -17,16 +17,19 @@ stream buffer ou notificação.
 | 4 | `tHilCtrl` | periódica | 10 ms | 10 ms | supervisão HIL atrasada | soft |
 | 3 | `tHilTx` | esporádica (fila HIL) | 10 ms | 10 ms | telemetria atrasada/descartada (contada) | soft |
 | 2 | `Tmr Svc` | timer do FreeRTOS | — | — | retenção de 150 ms termina alguns ms depois | soft |
-| 1 | `tDiagnostics` | periódica | 1000 ms | 1000 ms | diagnóstico atrasado | soft |
+| 1 | `tDiagnostics` | periódica | 200 ms⁴ | 200 ms | diagnóstico atrasado | soft |
 
 ¹ HRW + EEC1 a 20 ms e EBC2 a 100 ms dão 110 frames/s; Tmin adotado de 2,5 ms
 cobre rajadas de até 8 frames em 20 ms.
 ² Período do timeout de supervisão; o prazo de 5 ms vale para a reação ao
 evento (B1 ou bus-off), que é o requisito esporádico de prazo curto.
 ³ Um quadro de planta a cada 10 ms.
+⁴ M2: era 1000 ms com as três mensagens de diagnóstico juntas; agora envia uma
+mensagem por ativação (0x82–0x86 em rodízio), cada uma a 1 Hz, para limitar o
+tempo de linha à frente da 0x81 na tHilTx.
 
 **Deadline Monotonic:** a ordem segue D crescente: 2,5 ms → 5 ms → 10 ms →
-1000 ms. Desempates com mesmo D:
+200 ms. Desempates com mesmo D:
 
 - `tSafety` > `tEstimator` > `tTractionCtrl` (D = 5 ms): segurança acima do
   controle (falha de segurança é a consequência mais grave) e o estimador antes

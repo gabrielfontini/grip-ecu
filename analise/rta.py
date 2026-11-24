@@ -132,11 +132,12 @@ ITEMS = ISRS + TASKS
 N_ITER = 10
 
 
-def rta() -> None:
-    for i, it in enumerate(ITEMS):
+def rta(items: list[Item] | None = None) -> None:
+    items = ITEMS if items is None else items
+    for i, it in enumerate(items):
         if it.kind == "ISR":
             continue
-        hp = ITEMS[:i]
+        hp = items[:i]
         r = it.C + it.B + it.S
         it.iterations = [r]
         for _ in range(N_ITER):
@@ -149,10 +150,11 @@ def rta() -> None:
         it.R = r
 
 
-def chain() -> dict:
+def chain(items: list[Item] | None = None) -> dict:
     """Pior latência fim a fim HRW chega ao FDCAN → TSC1 no barramento."""
-    by = {t.name: t for t in TASKS}
-    isr_rx = next(i for i in ISRS if i.name.startswith("FDCAN1_IT0"))
+    items = ITEMS if items is None else items
+    by = {t.name: t for t in items if t.kind != "ISR"}
+    isr_rx = next(i for i in items if i.name.startswith("FDCAN1_IT0"))
     frame_us = 160 * 2.0          # quadro estendido de 8 B com stuffing ≈ 160 bits a 500 kbit/s
     parts = [
         ("ISR FDCAN1_IT0 (C)", isr_rx.C),
@@ -208,20 +210,24 @@ def row(cells: list[str]) -> str:
     return "<table:table-row>" + "".join(cells) + "</table:table-row>"
 
 
-def build_fods(path: Path) -> None:
+M1_TITLE = ("RTA preliminar — ECU de controle de tração (M1). "
+            "Valores de C são orçamentos; substituir pelos medidos no M2/M3.")
+
+
+def build_fods(path: Path, items: list[Item] | None = None, title: str = M1_TITLE,
+               c_header: str = "C orçado [µs]") -> None:
+    items = ITEMS if items is None else items
     c = {name: col_letter(i) for i, name in enumerate(COLS)}
     first = 4                                    # linha da primeira ISR
-    last = first + len(ITEMS) - 1
+    last = first + len(items) - 1
     T, Ccol, Jcol = c["T [µs]"], c["C orçado [µs]"], c["J = S [µs]"]
     rows = [
-        row([cell("RTA preliminar — ECU de controle de tração (M1). "
-                  "Valores de C são orçamentos; substituir pelos medidos no M2/M3.",
-                  style="title")]),
+        row([cell(title, style="title")]),
         row([cell("R(n+1) = C + B + S + Σ_hp ⌈(R(n) + J_h)/T_h⌉·C_h  ·  "
                   "edite C, T, B ou S nas colunas amarelas; o resto recalcula.")]),
-        row([cell(h, style="head") for h in COLS]),
+        row([cell(c_header if h == "C orçado [µs]" else h, style="head") for h in COLS]),
     ]
-    for i, it in enumerate(ITEMS):
+    for i, it in enumerate(items):
         r = first + i
         hp_rng = lambda col: f"[.${col}${first}:.${col}${r - 1}]"  # noqa: E731
         cells = [
@@ -258,7 +264,7 @@ def build_fods(path: Path) -> None:
         rows.append(row(cells))
 
     u = c["U = C/T"]
-    n_isr = len(ISRS)
+    n_isr = sum(1 for it in items if it.kind == "ISR")
     rows += [
         row([]),
         row([cell(""), cell("Utilização das ISRs"), cell(""), cell(""), cell(""),
@@ -272,7 +278,7 @@ def build_fods(path: Path) -> None:
              cell(formula=f"SUM([.{u}{first}:.{u}{last}])", style="pct")]),
     ]
 
-    ch = chain()
+    ch = chain(items)
     chain_rows = [row([cell("Cadeia fim a fim: HRW no FDCAN → TSC1 no barramento",
                             style="title")]),
                   row([cell("Parcela", style="head"), cell("µs", style="head")])]
