@@ -96,9 +96,9 @@
 <text x="241.0" y="518.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">HilUartDriver</text>
 <line x1="166.0" y1="526.0" x2="316.0" y2="526.0" stroke="#334155" stroke-width="0.8"/>
 <text x="241.0" y="538.0" font-size="9" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">operations</text>
-<text x="172.0" y="550.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Init(stream, tx_task)</text>
+<text x="172.0" y="550.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Read(buf, n) (anel SPSC)</text>
 <text x="172.0" y="562.5" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Send(buf, n, timeout)</text>
-<text x="172.0" y="575.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">ISR RX → stream</text>
+<text x="172.0" y="575.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">ISR: registradores</text>
 <line x1="241.0" y1="466.0" x2="241.0" y2="490.0" stroke="#334155" stroke-width="1.2"/>
 <rect x="324.0" y="490.0" width="150.0" height="108.0" rx="2" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
 <text x="399.0" y="504.0" font-size="10" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«block»</text>

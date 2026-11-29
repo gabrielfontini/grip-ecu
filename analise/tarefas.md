@@ -1,8 +1,14 @@
 # Modelo de tarefas
 
 Escalonamento preemptivo por prioridade fixa, time slicing desligado.
-Periódicas usam `vTaskDelayUntil`; as dirigidas a evento bloqueiam em fila,
-stream buffer ou notificação.
+Periódicas usam `vTaskDelayUntil`; as dirigidas a evento bloqueiam em fila
+ou notificação.
+
+**Bloqueio (M3).** Até o M2 as run-time stats da tDiagnostics usavam
+`uxTaskGetSystemState`, que suspende o escalonador enquanto percorre as listas
+(0,6–0,9 ms medidos em -O0); esse trecho entrava no B de todas as tarefas. No
+M3 elas usam `vTaskGetInfo` por tarefa, sem suspender nada, e o B passa a ser
+só a maior seção crítica do `state_mutex` de uma tarefa de prioridade menor.
 
 ## Tabela de tarefas e atribuição Deadline Monotonic
 
@@ -13,7 +19,7 @@ stream buffer ou notificação.
 | 8 | `tEstimator` | periódica | 5 ms | 5 ms | controle usa velocidade defasada | firm |
 | 7 | `tTractionCtrl` | periódica | 5 ms | 5 ms | slip cresce sem correção → patinação, pneu superaquece | hard |
 | 6 | `tCanTx` | periódica (gatekeeper CAN) | 10 ms | 10 ms | TSC1 atrasado; > 100 ms a planta perde o limite | hard |
-| 5 | `tHilRx` | periódica (esvazia o stream UART)³ | 10 ms | 10 ms | heartbeat/atrito da planta atrasados | soft |
+| 5 | `tHilRx` | periódica (esvazia o anel de RX da UART)³ | 10 ms | 10 ms | heartbeat/atrito da planta atrasados | soft |
 | 4 | `tHilCtrl` | periódica | 10 ms | 10 ms | supervisão HIL atrasada | soft |
 | 3 | `tHilTx` | esporádica (fila HIL) | 10 ms | 10 ms | telemetria atrasada/descartada (contada) | soft |
 | 2 | `Tmr Svc` | timer do FreeRTOS (xTimerReset a cada 5 ms na intervenção) | 5 ms | 20 ms⁵ | retenção de 150 ms termina alguns ms depois (lado seguro) | soft |
@@ -29,8 +35,10 @@ enquanto a RTA usava T = 10 ms. Agora ela é periódica com `vTaskDelayUntil`
 (10 ms, mesmo tick da tHilCtrl e prioridade maior, então o quadro da planta já
 está na `hil_plant_queue` quando a tHilCtrl roda) e esvazia o stream a cada
 ativação, até 512 B. O T da RTA passa a ser exato e o C cobre todos os bytes
-acumulados em 10 ms (≤ 231 B com a linha saturada, ~36 B no uso normal). O
-stream de 512 B cobre o maior intervalo entre duas leituras, T + R ≤ 20 ms
+acumulados em 10 ms (≤ 231 B com a linha saturada, ~36 B no uso normal).
+Como ninguém precisa ser acordado por byte, o stream buffer foi trocado por um
+anel sem trava de 512 B (um produtor, a ISR; um consumidor, a tHilRx), e a ISR
+não chama o kernel. Os 512 B cobrem o maior intervalo entre duas leituras, T + R ≤ 20 ms
 (461 B a 230 400 bit/s). Custo: um quadro da planta espera até 10 ms para ser
 lido. É aceitável porque a tarefa é soft e, no caminho CAN, as rodas chegam
 pelo CAN; no plano B (`WHEEL_SRC=hil`) isso entra na latência fim a fim.
@@ -66,7 +74,7 @@ scheduler está rodando e se autodestrói; não é tarefa nominal.
 | `state_mutex` | mutex (herança de prioridade) | tCanRx, tEstimator, tTractionCtrl, tSafety, tHilCtrl | estado do veículo compartilhado; seções só copiam estruturas |
 | `can_rx_queue` | fila 32 × `EcuCanFrame` | ISR FDCAN → tCanRx | desacopla ISR curta da decodificação J1939 |
 | `control_mailbox`, `hil_control_mailbox` | fila de 1 com `xQueueOverwrite` | tTractionCtrl → tCanTx / tHilCtrl | consumidor só precisa do comando mais recente |
-| `hil_rx_stream` | stream buffer 512 B | ISR UART → tHilRx (esvaziado a cada 10 ms) | bytes sem fronteira de mensagem; parser ressíncrono; 512 B cobrem T + R ≤ 20 ms a 230 400 bit/s |
+| anel de RX do HIL (M3; era `hil_rx_stream`) | buffer circular SPSC 512 B, sem trava | ISR LPUART1 → tHilRx (esvaziado a cada 10 ms) | consumidor periódico não precisa ser acordado: a ISR só grava o byte e avança o índice; 512 B cobrem T + R ≤ 20 ms a 230 400 bit/s; bytes perdidos contados |
 | `hil_plant_queue`, `hil_tx_queue` | filas 4 e 8 | tHilRx → tHilCtrl; várias → tHilTx | descarta o mais antigo e conta a perda |
 | `ecu.events` | event group | todas | estado do sistema lido por várias tarefas sem fila (TC ativo, dados vencidos, bus-off, inibição) |
 | notificações de tarefa | `xTaskNotifyFromISR` / `vTaskNotifyGiveFromISR` | B1 e erro FDCAN → tSafety; TX completo → tCanTx/tHilTx | mais leve que semáforo binário quando há um único receptor conhecido |
@@ -86,7 +94,7 @@ das estimativas do M1 (tabela em `ensaios/<E8>/medicoes.md`).
 | EXTI15_10 (B1) | 5 | timestamp TIM2 + notificação | tSafety: debounce, inibição, latência |
 | FDCAN1_IT0 (RX) | 6 | esvazia o FIFO de hardware (3), timestamp, fila, PA8 alto | tCanRx |
 | FDCAN1_IT1 (estado de erro) | 7 | lê PSR, marca bus-off, notificação | tSafety: religa após 100 ms |
-| LPUART1 | 7 | 1 byte → stream buffer / TX completo | tHilRx / tHilTx |
+| LPUART1 | 7 | registradores: 1 byte → anel de RX; próximo byte no TDR; TC → notificação | tHilRx / tHilTx |
 | TIM6 | 15 | tick da HAL | — |
 
 As interrupções de erro de protocolo por frame (PEA/PED) ficam desligadas:

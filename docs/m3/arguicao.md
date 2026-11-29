@@ -23,26 +23,25 @@ M2. Os números exatos estão em `ensaios/<E8>/medicoes.md` e no relatório.
 
 ## 2. Por que o escalonador suspenso entra em B?
 
-- A tDiagnostics (prioridade 1) chama `uxTaskGetSystemState` para as run-time
-  stats. Essa função suspende o escalonador (`vTaskSuspendAll`) enquanto
+- Até o M2, a tDiagnostics (prioridade 1) chamava `uxTaskGetSystemState` para as
+  run-time stats. Essa função suspende o escalonador (`vTaskSuspendAll`) enquanto
   percorre as listas de tarefas. Nesse intervalo **nenhuma troca de contexto
   acontece**: se o tick libera a tTractionCtrl no meio, ela fica pronta mas não
   roda até o `xTaskResumeAll`.
 - Para a tarefa de alta prioridade, isso é exatamente um bloqueio por uma
-  tarefa de **prioridade menor**: o tempo em que ela espera não é
-  interferência de quem está acima, e sim de quem está abaixo. Por isso entra
-  no B, e não no somatório de interferência.
-- As ISRs continuam rodando (o escalonador suspenso não mascara
-  interrupções), então isso não afeta o C das ISRs; elas só não conseguem
-  acordar uma tarefa até o resume (o PendSV fica pendente).
+  tarefa de **prioridade menor**: o tempo que ela espera não vem de quem está
+  acima, e sim de quem está abaixo. Por isso entra no B, e não no somatório de
+  interferência. As ISRs continuam rodando; só não conseguem fazer uma tarefa
+  rodar até o resume (o PendSV fica pendente).
 - B = maior seção crítica do `state_mutex` de uma tarefa de prioridade menor
-  (herança de prioridade: no máximo uma) **+** maior trecho com o escalonador
-  suspenso. Somo os dois porque podem acontecer em sequência na mesma
-  ativação (pessimista e seguro). O trecho suspenso é medido pelo DWT na
-  própria chamada (~0,9 ms em -O0) e é o termo dominante.
-- Como reduzir: calcular a CPU por tarefa com os contadores DWT que já tenho
-  nos hooks de troca de contexto, sem `uxTaskGetSystemState`. O B cairia para a
-  maior seção do mutex (~0,1 ms).
+  (com herança, no máximo uma) **+** maior trecho com o escalonador suspenso. Eram
+  0,6–0,9 ms em -O0, o termo dominante de todas as tarefas.
+- **No M3 eu tirei esse termo:** as run-time stats usam `vTaskGetInfo` tarefa
+  por tarefa, com o estado informado e sem varrer a pilha. Assim a função só
+  copia campos do TCB e não suspende nada. O B caiu para a seção crítica do
+  mutex (~50 µs), e a 0x85 mostra 0 µs de escalonador suspenso. O custo é que
+  os contadores de cada tarefa são lidos alguns µs um depois do outro, o que é
+  desprezível numa janela de 1,2 s.
 
 ## 3. O que muda em -O2?
 
@@ -101,9 +100,17 @@ Um semáforo binário não tem herança → inversão de prioridade sem limite.
 (tSafety), a notificação é mais rápida e não precisa de objeto do kernel; uso
 `eSetBits` para distinguir B1 de erro do CAN no mesmo valor de 32 bits.
 
+**Por que trocar o stream buffer por um anel na UART do HIL?** Com a tHilRx
+periódica ninguém precisa ser acordado por byte; o `xStreamBufferSendFromISR`
+era a maior parte da ISR (8 µs). O anel SPSC (a ISR só escreve o índice de
+cabeça, a tarefa só o de cauda, escritas de 16 bits atômicas e `__DMB` entre
+dado e índice) não precisa de seção crítica nem de chamada ao kernel; a ISR
+caiu para ~5 µs, e na RTA a LPUART (a cada 43,4 µs com a linha saturada) pesa
+bem menos.
+
 **Por que a tHilRx virou periódica?** Acordava por byte (~3 400 vezes/s), e o
 T = 10 ms da RTA era falso. Periódica a 10 ms, o T é exato, a CPU dela caiu
-de ~6,6 % para < 1 % e o stream de 512 B cobre o pior intervalo entre leituras
+de ~6,6 % para ~1 % e o anel de 512 B cobre o pior intervalo entre leituras
 (T + R ≤ 20 ms = 461 B a 230 400 bit/s). Custo: até 10 ms de atraso para ler um
 quadro da planta, aceitável porque ela é soft e as rodas vêm pelo CAN.
 

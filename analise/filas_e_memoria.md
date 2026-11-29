@@ -6,7 +6,7 @@
 |---|---:|---|
 | FIFO FDCAN de hardware | 3 frames | limite do periférico STM32G431 |
 | `can_rx_queue` | 32 frames | blackout pessimista de 50 ms / Tmin 2,5 ms + burst 2 = 22; arredondado para 32 |
-| `hil_rx_stream` | 512 bytes | 230400/10 = 23040 B/s; blackout de 20 ms = 461 bytes (M2: era 256 B a 115200) |
+| anel de RX do HIL (M3; era `hil_rx_stream`) | 512 bytes | 230400/10 = 23040 B/s; a tHilRx lê a cada 10 ms com R ≤ 10 ms → no máximo 20 ms sem leitura = 461 bytes (M2: stream de 256 B a 115200) |
 | `hil_plant_queue` | 4 estados | quatro períodos de planta de 10 ms; ao lotar, descarta o mais antigo |
 | `hil_tx_queue` | 8 mensagens | comando de 10 ms mais diagnóstico e margem para jitter UART |
 | mailboxes de controle | 1 item cada | sem backlog: consumidor precisa apenas do comando mais recente |

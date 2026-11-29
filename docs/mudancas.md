@@ -41,6 +41,27 @@ Must/Should/Could do contrato continuam os mesmos.
   erros de CRC e de cabeçalho), evidência do E6, e as flags do build
   (-O2, `TEST=overrun`, `WHEEL_SRC=hil`).
 
+### 2b. ISR da UART do HIL pelos registradores e B sem o escalonador suspenso
+
+Medir as ISRs mostrou dois custos que o modelo do M2 escondia:
+
+- **LPUART1 a cada byte:** pelo caminho da HAL (`HAL_UART_IRQHandler` →
+  callback → `xStreamBufferSendFromISR` → rearme do `HAL_UART_Receive_IT`) a ISR
+  levava até ~27 µs em -O0. Com a linha saturada (uma IRQ a cada 43,4 µs), a RTA
+  não fechava. O driver HIL passou a tratar RXNE/TXE/TC direto nos registradores,
+  e o RX vai para um **anel SPSC de 512 B sem trava** no lugar do stream buffer,
+  porque a tHilRx periódica não precisa ser acordada. Resultado: ~5 µs.
+- **Aninhamento:** o C de uma ISR passou a ser o tempo exclusivo, descontando as
+  ISRs medidas que a interrompem (`EcuDiag_IsrEnter/IsrExit`). Sem isso, a FDCAN
+  dentro da LPUART era contada duas vezes.
+- **B:** as run-time stats usavam `uxTaskGetSystemState`, que suspende o
+  escalonador por 0,6–0,9 ms; esse trecho entrava no B de todas as tarefas.
+  Agora usam `vTaskGetInfo` por tarefa, sem suspender, e o B é só a maior seção
+  do `state_mutex` (~50 µs).
+- **TX da LPUART na RTA:** modelado pelo tráfego que a própria ECU gera (uma
+  0x81 a cada 10 ms e um diagnóstico a cada 200 ms). O RX continua com a linha
+  saturada, porque o PC é externo.
+
 ### 3. Osciloscópio: Hantek 6074BE com estatística (feedback: conferência por PB10/PB5/PA8)
 
 O osciloscópio disponível é um Hantek 6074BE USB, com biblioteca Python

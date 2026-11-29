@@ -15,13 +15,13 @@
 <rect x="420.0" y="50.0" width="330.0" height="48.0" rx="10" fill="#eef4fb" stroke="#334155" stroke-width="1.2"/>
 <text x="585.0" y="65.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Esvaziando</text>
 <line x1="420.0" y1="72.0" x2="750.0" y2="72.0" stroke="#334155" stroke-width="0.8"/>
-<text x="426.0" y="85.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">xStreamBufferReceive(…, 0) até vazio ou 512 B</text>
+<text x="426.0" y="85.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">HilUart_Read(…) até vazio ou 512 B</text>
 <line x1="310.0" y1="74.0" x2="418.0" y2="74.0" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
 <rect x="311.4" y="57.0" width="105.2" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
 <text x="364.0" y="66.0" font-size="9" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">[tick de liberação]</text>
 <path d="M750.0,66.0 L800.0,66.0 L800.0,40.0 L370.0,40.0 L370.0,58.0 L312.0,58.0" fill="none" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
-<rect x="477.6" y="27.0" width="214.8" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
-<text x="585.0" y="36.0" font-size="9" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">[stream vazio ∨ 512 B] / RecordExecution</text>
+<rect x="482.8" y="27.0" width="204.4" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="585.0" y="36.0" font-size="9" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">[anel vazio ∨ 512 B] / RecordExecution</text>
 <path d="M585.0,98.0 L585.0,128.0" fill="none" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
 <rect x="626.5" y="107.0" width="146.9" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
 <text x="700.0" y="116.0" font-size="9" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">cada byte → parser (abaixo)</text>
@@ -29,8 +29,8 @@
 <path d="M1090.0,44.0 L1090.0,54.0 L1100.0,54.0" fill="none" stroke="#334155" stroke-width="1"/>
 <text x="836.0" y="58.0" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">M2: bloqueava no stream com nível de</text>
 <text x="836.0" y="69.9" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">disparo 1 B → ~3 400 ativações/s.</text>
-<text x="836.0" y="81.8" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">M3: T = 10 ms exato; buffer de 512 B cobre</text>
-<text x="836.0" y="93.6" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">T + R ≤ 20 ms (461 B a 230 400 bit/s).</text>
+<text x="836.0" y="81.8" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">M3: T = 10 ms exato; anel SPSC de 512 B (ISR sem</text>
+<text x="836.0" y="93.6" font-size="9.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">kernel) cobre T + R ≤ 20 ms (461 B).</text>
 <rect x="20.0" y="132.0" width="1080.0" height="248.0" rx="8" fill="#ffffff" stroke="#334155" stroke-width="1.2" stroke-dasharray="5,4"/>
 <text x="32.0" y="150.0" font-size="10" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Parser (estado mantido entre ativações)</text>
 <rect x="40.0" y="206.0" width="120.0" height="46.0" rx="10" fill="#eef4fb" stroke="#334155" stroke-width="1.2"/>

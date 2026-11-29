@@ -115,8 +115,8 @@ def bdd() -> Svg:
     mods = [
         ("CanDriver", ["Init (filtros PGN)", "Send(frame, timeout)", "ServiceBusOff(hold)",
                        "ISR RX → fila"]),
-        ("HilUartDriver", ["Init(stream, tx_task)", "Send(buf, n, timeout)",
-                           "ISR RX → stream"]),
+        ("HilUartDriver", ["Read(buf, n) (anel SPSC)", "Send(buf, n, timeout)",
+                           "ISR: registradores"]),
         ("J1939Codec", ["DecodeHrw / Ebc2", "DecodeEec1", "EncodeTsc1",
                         "EncodeTractionStatus"]),
         ("TractionControl", ["Init(config)", "Step(in, dt, out)", "12 % / 8 % + PI"]),
@@ -375,16 +375,16 @@ def stm_hilrx() -> Svg:
     s.initial(30, 74)
     s.line(36, 74, 58, 74, end="arr")
     s.state(60, 50, 250, 48, "Bloqueada", acts=["vTaskDelayUntil(10 ms)"])
-    s.state(420, 50, 330, 48, "Esvaziando", acts=["xStreamBufferReceive(…, 0) até vazio ou 512 B"])
+    s.state(420, 50, 330, 48, "Esvaziando", acts=["HilUart_Read(…) até vazio ou 512 B"])
     s.line(310, 74, 418, 74, end="arr")
     s.label(364, 66, "[tick de liberação]", size=9)
     s.path([(750, 66), (800, 66), (800, 40), (370, 40), (370, 58), (312, 58)], end="arr")
-    s.label(585, 36, "[stream vazio ∨ 512 B] / RecordExecution", size=9)
+    s.label(585, 36, "[anel vazio ∨ 512 B] / RecordExecution", size=9)
     s.path([(585, 98), (585, 128)], end="arr")
     s.label(700, 116, "cada byte → parser (abaixo)", size=9)
     s.note(830, 44, 270, 58,
            "M2: bloqueava no stream com nível de\ndisparo 1 B → ~3 400 ativações/s.\n"
-           "M3: T = 10 ms exato; buffer de 512 B cobre\nT + R ≤ 20 ms (461 B a 230 400 bit/s).")
+           "M3: T = 10 ms exato; anel SPSC de 512 B (ISR sem\nkernel) cobre T + R ≤ 20 ms (461 B).")
     # parser (subestados)
     s.rect(20, 132, 1080, 248, fill="#ffffff", rx=8, dash="5,4")
     s.text(32, 150, "Parser (estado mantido entre ativações)", size=10, weight="bold")
