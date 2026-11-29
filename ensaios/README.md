@@ -38,9 +38,9 @@ python3 run_ensaio.py --name e3_sensor_mudo --scenario launch --throttle 40 --du
 # E4 — bus-off: encostar CANH em CANL por ~1 s, 3 vezes, durante o ensaio
 python3 run_ensaio.py --name e4_bus_off --scenario launch --throttle 40 --duration 60 \
     --can-interface can0 --serial-port auto --reset-ecu
-# E5 — rajada: cangen no máximo que o C3CAN aguenta (-g 0) por 30 s
+# E5 — rajada: cangen a 1 000 quadros/s (-g 1); com -g 0 o próprio C3CAN satura e atrasa o tráfego da planta
 python3 run_ensaio.py --name e5_rajada_can --scenario wet_exit --slip-every 6 --duration 60 \
-    --cangen "-g 0 -e -I 18FEBFFE -L 8 -D FFFFFFFFFFFFFFFF -p 10" --cangen-from 15 \
+    --cangen "-g 1 -e -I 18FEBFFE -L 8 -D FFFFFFFFFFFFFFFF -p 10" --cangen-from 15 \
     --can-interface can0 --serial-port auto --reset-ecu
 # E6 — lixo na VCP: 64 B aleatórios + quadro com CRC errado + cabeçalho inválido a cada 2 s
 python3 run_ensaio.py --name e6_lixo_vcp --scenario wet_exit --slip-every 6 --duration 60 \
