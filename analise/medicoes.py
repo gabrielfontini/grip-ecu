@@ -3,13 +3,14 @@
 
     python3 analise/medicoes.py ensaios/2026-11-22_split_mu [--margem 1.2]
 
-Lê  ecu.jsonl (mensagens 0x82–0x86 da ECU), plant.csv, summary.json,
+Lê  ecu.jsonl (mensagens 0x82–0x86 e 0x89 da ECU), plant.csv, summary.json,
     meta.json e, se existir, osciloscopio.json (medidas manuais da bancada).
 Gera, dentro da pasta do ensaio:
     medicoes.json        todos os números (usado por docs/m2/build.py)
     medicoes.md          tabelas legíveis
     grafico_malha.svg    velocidade, slip e limite de torque no tempo
-    rta_m2.fods          RTA refeita com o C e o B medidos (+ margem)
+    rta_m2.fods          RTA refeita com o C e o B medidos (+ margem); rta_m3.fods
+                         nos ensaios com o firmware do M3 (mensagem 0x89)
 
 Definições (firmware/traction_ecu/Core/Src/ecu_diag.c):
   C   tempo de CPU da própria tarefa por ativação (DWT a 170 MHz; os hooks
@@ -54,6 +55,21 @@ VCP_BAUD_M2 = 230_400
 # M2: Tmr Svc é soft com D = 20 ms (atrasar o callback só estica a retenção
 # de 150 ms); com D maior que o das tarefas de 10 ms, a prioridade 2 segue o DM.
 D_TMR_SVC_M2_US = 20_000
+# M3 (feedback do M2): a tHilRx é periódica (vTaskDelayUntil, 10 ms) e esvazia
+# o stream buffer; no M2 ela acordava por byte e o T = 10 ms da RTA não valia.
+T_HIL_RX_M3_US = 10_000
+# Itens de ISR da RTA (analise/rta.py) × ISR medida pela 0x89 e quantas
+# execuções da ISR cabem em um item (B1: rajada de 10 bordas de bounce).
+ISR_MEASURED = {"FDCAN1_IT0 RX FIFO0": ("FDCAN1_IT0", 1),
+                "FDCAN1 TX completo": ("FDCAN1_IT0", 1),
+                "FDCAN1_IT1 erro/bus-off": ("FDCAN1_IT1", 1),
+                "EXTI15_10 (B1/PC13)": ("EXTI15_10 (B1)", 10),
+                "LPUART1 RX (1 byte)": ("LPUART1", 1),
+                "LPUART1 TX (1 byte)": ("LPUART1", 1),
+                "TIM6 (timebase da HAL)": ("TIM6", 1)}
+FLAG_TYRE_OVERHEAT = 1 << 1
+FLAG_ECU_TIMEOUT = 1 << 2
+FLAG_LOW_MU = 1 << 0
 HIL_OVERHEAD = 8
 MSG_BYTES_M2 = {"0x81": 20 + HIL_OVERHEAD, "0x82": 64 + HIL_OVERHEAD,
                 "0x83": 64 + HIL_OVERHEAD, "0x84": 30 + HIL_OVERHEAD,
@@ -150,8 +166,39 @@ def system_table(run: dict) -> dict:
         "hil_message_losses": diag.get("hil_message_losses"),
         "hil_uart_dropped_bytes": diag.get("hil_uart_dropped_bytes"),
         "hil_uart_tx_timeouts": diag.get("hil_uart_tx_timeouts"),
+        "isr": last.get("isr"),
+        "pc_parse_errors": [{"t_s": r["t_s"], **r["data"]}
+                            for r in rec.get("pc_parse_error", [])],
         "plant": run["summary"],
     }
+
+
+def overheat_analysis(plant: list[dict], window_s: float = 2.0) -> list[dict]:
+    """Para cada início de superaquecimento (flag da planta), o que aconteceu
+    nos `window_s` anteriores: a planta ficou sem TSC1 (flag de timeout)? Qual
+    a maior idade do comando? Havia evento de baixo μ? Velocidade e slip."""
+    out, prev, hist = [], 0, []
+    for row in plant:
+        t = float(row["t_s"])
+        flags = int(row["plant_flags"])
+        hist.append(row)
+        while hist and t - float(hist[0]["t_s"]) > window_s:
+            hist.pop(0)
+        if flags & FLAG_TYRE_OVERHEAT and not prev & FLAG_TYRE_OVERHEAT:
+            ages = [float(r["tsc1_age_ms"]) for r in hist if r["tsc1_age_ms"]]
+            out.append({
+                "t_s": t, "speed_kph": round(float(row["speed_kph"]), 1),
+                "tyre_c": round(max(float(row["tyre_rl_c"]), float(row["tyre_rr_c"])), 1),
+                "ecu_timeout_before": any(int(r["plant_flags"]) & FLAG_ECU_TIMEOUT for r in hist),
+                "cmd_age_max_before_ms": max(ages) if ages else None,
+                "low_mu_before": any(int(r["plant_flags"]) & FLAG_LOW_MU for r in hist),
+                "tc_active_pct_before": round(100.0 * sum(int(r["tc_active"]) for r in hist)
+                                              / max(1, len(hist)), 1),
+                "slip_max_before_pct": round(max(max(float(r["slip_rl_pct"]),
+                                                     float(r["slip_rr_pct"])) for r in hist), 1),
+            })
+        prev = flags
+    return out
 
 
 def control_events(plant: list[dict]) -> dict:
@@ -213,6 +260,16 @@ def rta_measured(tasks: list[dict], system: dict, margin: float) -> dict:
         if it.kind == "ISR" and it.name.startswith("LPUART1"):
             it.T = byte_us
             it.basis = f"{VCP_BAUD_M2 // 10} B/s com a linha saturada (230 400 bit/s)"
+    isr = {i["name"]: i for i in (system.get("isr") or {}).get("isrs", [])}
+    for it in items:                       # M3: C das ISRs medido pelo DWT (0x89)
+        name, per_item = ISR_MEASURED.get(it.name, (None, 1))
+        m = isr.get(name)
+        if it.kind != "ISR" or not m or not m["count"]:
+            continue
+        it.C = math.ceil(m["max_us"] * per_item * margin * 10) / 10
+        it.basis = (f"C medido {m['max_us']} µs (DWT, n={m['count']})"
+                    + (f" × {per_item} bordas" if per_item > 1 else "")
+                    + f" × {margin:g}; " + it.basis)
     rows = []
     for it in items:
         if it.kind == "ISR":
@@ -224,6 +281,10 @@ def rta_measured(tasks: list[dict], system: dict, margin: float) -> dict:
             it.D = D_TMR_SVC_M2_US
             it.basis = ("soft: callback atrasado só prolonga a retenção de 150 ms; "
                         "D = 20 ms > 10 ms mantém a prioridade 2 coerente com o DM")
+        if it.name == "tHilRx" and system.get("isr"):
+            it.T = it.D = T_HIL_RX_M3_US
+            it.basis = ("periódica 10 ms (M3): esvazia o stream buffer; no M2 acordava "
+                        "por byte")
         if it.name == "tHilTx":
             it.S = round(hil_s)
             it.basis = "S = tempo de linha de 1 mensagem de diagnóstico + a 0x81 a 230 400 bit/s (M2)"
@@ -335,7 +396,8 @@ def markdown(run_dir: Path, res: dict) -> str:
     lines = [f"# Medições — {run_dir.name}", "",
              f"Firmware `{meta.get('git', {}).get('describe', '?')}` · ligação "
              f"`{meta.get('link', '?')}` · cenário `{meta.get('args', {}).get('scenario', '?')}` · "
-             f"{meta.get('args', {}).get('duration', '?')} s · otimização -O0 (Makefile)", "",
+             f"{meta.get('args', {}).get('duration', '?')} s · otimização "
+             f"{res['build']}", "",
              "| Tarefa | Prio | n | C máx [µs] | C médio [µs] | R máx [µs] | J [µs] | "
              "seção crítica máx [µs] | pilha usada | CPU média [%] |",
              "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
@@ -358,11 +420,29 @@ def markdown(run_dir: Path, res: dict) -> str:
                        ("hil_message_losses", "mensagens HIL descartadas"),
                        ("button_latency_max_us", "B1: ISR → tSafety, máx [µs]")):
         lines.append(f"- {label}: **{fmt(s.get(key))}**")
+    isr = s.get("isr")
+    if isr:
+        lines += ["", "## ISRs (DWT, mensagem 0x89)", "",
+                  "| ISR | n | C máx [µs] |", "|---|---:|---:|"]
+        lines += [f"| {i['name']} | {i['count']} | {fmt(i['max_us'])} |" for i in isr["isrs"]]
+        lines += ["", f"- tHilRx: até {isr['hil_rx_bytes_max']} B por ativação; parser da ECU "
+                      f"com {isr['hil_rx_frames_ok']} quadros válidos, "
+                      f"{isr['hil_rx_crc_errors']} erros de CRC e "
+                      f"{isr['hil_rx_header_errors']} de cabeçalho"]
     cmd = s["plant"].get("ecu_command", {})
     rt = s["plant"].get("hil_round_trip", {})
     lines.append(f"- comandos da ECU vistos pela planta: {fmt(cmd.get('received'))}, "
                  f"atrasados > 15 ms: {fmt(cmd.get('late'))}, maior intervalo "
-                 f"{fmt(cmd.get('max_interval_ms'))} ms")
+                 f"{fmt(cmd.get('max_interval_ms'))} ms, timeouts > 100 ms: "
+                 f"{fmt(cmd.get('timeouts'))}")
+    hil = s["plant"].get("hil", {})
+    if hil:
+        when = ", ".join(f"{e['t_s']:.2f} s" for e in s.get("pc_parse_errors", [])[:5])
+        lines.append(f"- quadros ECU→PC descartados pelo parser do PC: CRC "
+                     f"{fmt(hil.get('crc_errors'))}, comprimento {fmt(hil.get('length_errors'))}"
+                     + (f" (em {when})" if when else ""))
+    for fault in s["plant"].get("faults", []):
+        lines.append(f"- falha injetada: {fault}")
     if rt.get("count"):  # only meaningful with the HIL actuator (0x81 echo)
         lines.append(f"- ida e volta HIL por quadro (PC→ECU→PC): n={fmt(rt.get('count'))}, "
                      f"p50={fmt(rt.get('p50_ms'), 2)} ms, p99={fmt(rt.get('p99_ms'), 2)} ms, "
@@ -370,7 +450,19 @@ def markdown(run_dir: Path, res: dict) -> str:
     ev = res["control"]
     lines += ["", "## Malha fechada", "",
               f"{ev['count']} intervenções; menor duração {fmt(ev['min_dur_ms'])} ms "
-              f"(retenção mínima 150 ms); maior idade do comando {fmt(ev['cmd_age_max_ms'])} ms."]
+              f"(retenção mínima 150 ms); maior idade do comando {fmt(ev['cmd_age_max_ms'])} ms "
+              "(amostrada a 100 Hz logo após a planta ler o CAN)."]
+    if res["overheat"]:
+        lines += ["", "## Superaquecimentos do pneu (2 s antes de cada um)", "",
+                  "| t [s] | v [km/h] | pneu [°C] | timeout da ECU antes | maior idade do "
+                  "comando [ms] | baixo μ antes | TC ativo [%] | slip máx [%] |",
+                  "|---:|---:|---:|---|---:|---|---:|---:|"]
+        for o in res["overheat"]:
+            lines.append(f"| {fmt(o['t_s'], 2)} | {fmt(o['speed_kph'])} | {fmt(o['tyre_c'])} | "
+                         f"{'sim' if o['ecu_timeout_before'] else 'não'} | "
+                         f"{fmt(o['cmd_age_max_before_ms'])} | "
+                         f"{'sim' if o['low_mu_before'] else 'não'} | "
+                         f"{fmt(o['tc_active_pct_before'])} | {fmt(o['slip_max_before_pct'])} |")
     rr = res["rta"]
     lines += ["", f"## RTA com C medido × {fmt(rr['margin'], 2)} e B medido", "",
               "| Tarefa | T | D | C | B | S | R analítico | R medido | ok |",
@@ -392,17 +484,29 @@ def analyse(run_dir: Path, margin: float = 1.2) -> dict:
     system = system_table(run)
     control = control_events(run["plant"])
     rr = rta_measured(tasks, system, margin)
-    rta.build_fods(run_dir / "rta_m2.fods", rr["items"],
-                   title=f"RTA M2 — C medido ({run_dir.name}) × margem {margin:g}; "
-                         "B medido (seção crítica + scheduler suspenso)",
+    m3 = bool(system.get("isr"))
+    rta.build_fods(run_dir / ("rta_m3.fods" if m3 else "rta_m2.fods"), rr["items"],
+                   title=f"RTA {'M3' if m3 else 'M2'} — C medido ({run_dir.name}) × margem "
+                         f"{margin:g}; B medido (seção crítica + scheduler suspenso)"
+                         + ("; ISRs com C medido (0x89)" if m3 else ""),
                    c_header="C medido × margem [µs]")
+    build = (system.get("isr") or {}).get("build", {})
+    build_txt = ("-O2 (make OPT=-O2)" if build.get("optimised") else "-O0 (Makefile)")
+    if build.get("test_overrun"):
+        build_txt += ", TEST=overrun (E9)"
+    if build.get("wheel_src_hil"):
+        build_txt += ", WHEEL_SRC=hil"
+    summary_cmd = run["summary"].get("ecu_command", {})
+    if summary_cmd.get("age_max_ms") is not None:
+        control["cmd_age_max_ms"] = round(summary_cmd["age_max_ms"], 1)
     first_on = control["events"][0]["t_on_s"] if control["events"] else None
     plot_loop(run["plant"], run_dir / "grafico_malha.svg")
     if first_on is not None:
         plot_loop(run["plant"], run_dir / "grafico_intervencao.svg",
                   (first_on - 1.0, first_on + 2.5))
     res = {"run": run_dir.name, "meta": run["meta"], "tasks": tasks, "system": system,
-           "control": control, "scope": run["scope"],
+           "control": control, "scope": run["scope"], "build": build_txt,
+           "overheat": overheat_analysis(run["plant"]),
            "rta": {k: v for k, v in rr.items() if k != "items"}}
     (run_dir / "medicoes.json").write_text(json.dumps(res, indent=1, ensure_ascii=False,
                                                       default=str), encoding="utf-8")
