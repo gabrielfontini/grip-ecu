@@ -21,8 +21,8 @@ typedef enum
 } EcuTaskId;
 
 /* Interrupt handlers measured with the DWT (M3): entry -> exit of the
- * IRQHandler in stm32g4xx_it.c, HAL dispatch included. A handler preempted
- * by a higher NVIC priority ISR also counts that ISR's time (pessimistic). */
+ * IRQHandler in stm32g4xx_it.c, HAL dispatch included, minus the time of
+ * the measured ISRs that preempted it (exclusive time). */
 typedef enum
 {
   ECU_ISR_FDCAN_IT0 = 0,   /* RX FIFO0 + TX complete, NVIC 6 */
@@ -100,9 +100,18 @@ void EcuDiag_CopyMetrics(EcuTaskMetric destination[ECU_TASK_COUNT]);
 uint32_t EcuDiag_NowUs(void);
 uint32_t EcuDiag_CyclesToUs(uint32_t cycles);
 
-/* ISR timing: `uint32_t t0 = EcuDiag_CycleNow();` at the top of the
- * IRQHandler and EcuDiag_IsrExit(id, t0) at the bottom. */
-void EcuDiag_IsrExit(EcuIsrId isr, uint32_t start_cycles);
+/* ISR timing (exclusive time): `EcuIsrStamp t0 = EcuDiag_IsrEnter();` at the
+ * top of the IRQHandler and EcuDiag_IsrExit(id, t0) at the bottom. The time
+ * of measured ISRs that preempt it (higher NVIC priority) is subtracted, so
+ * the RTA does not count a nested ISR twice. */
+typedef struct
+{
+  uint32_t start_cycles;
+  uint32_t nested_at_start;
+} EcuIsrStamp;
+
+EcuIsrStamp EcuDiag_IsrEnter(void);
+void EcuDiag_IsrExit(EcuIsrId isr, EcuIsrStamp stamp);
 void EcuDiag_CopyIsrMetrics(EcuIsrMetric destination[ECU_ISR_COUNT]);
 
 /* Trace hooks (FreeRTOSConfig.h) and tick hook. */

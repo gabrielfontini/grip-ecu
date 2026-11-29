@@ -1,9 +1,0 @@
-Core/Src/j1939_codec.c:5:14:clampf	24	static
-Core/Src/j1939_codec.c:18:10:J1939_BuildIdentifier	24	static
-Core/Src/j1939_codec.c:37:10:J1939_GetPgn	24	static
-Core/Src/j1939_codec.c:49:9:J1939_GetSourceAddress	16	static
-Core/Src/j1939_codec.c:54:6:J1939_DecodeEbc2	32	static
-Core/Src/j1939_codec.c:81:6:J1939_DecodeHrw	32	static
-Core/Src/j1939_codec.c:109:6:J1939_DecodeEec1	24	static
-Core/Src/j1939_codec.c:127:6:J1939_EncodeTsc1	24	static
-Core/Src/j1939_codec.c:151:6:J1939_EncodeTractionStatus	32	static

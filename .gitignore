@@ -3,6 +3,8 @@ firmware/*/Debug/
 firmware/*/Release/
 firmware/*/build/
 firmware/*/build_hil/
+firmware/*/build_O2/
+firmware/*/build_overrun/
 *.launch
 
 # testes de host

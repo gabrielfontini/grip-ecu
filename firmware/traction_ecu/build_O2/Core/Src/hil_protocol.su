@@ -1,6 +1,0 @@
-Core/Src/hil_protocol.c:21:10:HilProtocol_Crc16	4	static
-Core/Src/hil_protocol.c:36:6:HilProtocol_ParserInit	0	static
-Core/Src/hil_protocol.c:42:6:HilProtocol_ParseByte	96	static
-Core/Src/hil_protocol.c:126:8:HilProtocol_Encode	24	static
-Core/Src/hil_protocol.c:148:6:HilProtocol_DecodePlantState	8	static
-Core/Src/hil_protocol.c:160:6:HilProtocol_MakeActuator	40	static

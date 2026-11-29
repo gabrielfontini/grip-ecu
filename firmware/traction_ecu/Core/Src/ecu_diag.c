@@ -206,16 +206,34 @@ uint32_t EcuDiag_SchedulerLockMaxCycles(void)
   return scheduler_lock_max_cycles;
 }
 
-/* Each slot is written only by its own ISR, which cannot nest with itself. */
-void EcuDiag_IsrExit(EcuIsrId isr, uint32_t start_cycles)
+/* Exclusive ISR time. isr_nested_total grows by the full elapsed time of
+ * every measured handler when it returns (its own time plus the nested ones,
+ * which were already added). A handler's nested time is therefore the growth
+ * of isr_nested_total between its entry and exit. Each metric slot is
+ * written only by its own ISR, which cannot nest with itself. */
+static volatile uint32_t isr_nested_total;
+
+EcuIsrStamp EcuDiag_IsrEnter(void)
 {
-  uint32_t cycles = DWT->CYCCNT - start_cycles;
+  EcuIsrStamp stamp = {DWT->CYCCNT, isr_nested_total};
+  return stamp;
+}
+
+void EcuDiag_IsrExit(EcuIsrId isr, EcuIsrStamp stamp)
+{
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();                 /* a few cycles: keep the += atomic */
+  uint32_t elapsed = DWT->CYCCNT - stamp.start_cycles;
+  uint32_t nested = isr_nested_total - stamp.nested_at_start;
+  isr_nested_total += elapsed - nested;
+  __set_PRIMASK(primask);
+  uint32_t own = elapsed - nested;
   if (isr < ECU_ISR_COUNT)
   {
     isr_metrics[isr].count++;
-    if (cycles > isr_metrics[isr].max_cycles)
+    if (own > isr_metrics[isr].max_cycles)
     {
-      isr_metrics[isr].max_cycles = cycles;
+      isr_metrics[isr].max_cycles = own;
     }
   }
 }
