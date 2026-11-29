@@ -29,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "analise"))
 sys.path.insert(0, str(HERE))
 import medicoes  # noqa: E402
-from docxkit import Writer, set_text  # noqa: E402
+from docxkit import Writer, roman, set_text  # noqa: E402
 
 TEMPLATE = ROOT / "docs/Projeto_SE2_Modelo_Relatorio_Final.docx"
 OUT_DOCX = ROOT / "docs/M3_Relatorio_Final.docx"
@@ -217,7 +217,7 @@ def build(cfg: dict, R: dict[str, dict], tmp: Path) -> None:
            "firmware final. O diagrama de requisitos liga RT1–RT5 às tarefas; o BDD e o IBD (Fig. 1) mostram "
            "a planta no PC, o adaptador C3CAN, o barramento e a NUCLEO com os itemFlows (PGNs e mensagens "
            "HIL). As máquinas de estado da tTractionCtrl, da tSafety e da tHilRx e os diagramas de sequência "
-           "da cadeia principal (Fig. 2) e do evento B1 estão no Apêndice C.")
+           "da cadeia principal (da ISR do FDCAN ao TSC1) e do evento B1 estão no Apêndice C.")
     w.columns(two_col, 2)
     w.figure(figs["03_ibd"], PAGE_W * 0.86, "IBD do sistema: cadeia CAN (HRW/EEC1/EBC2 → ECU, TSC1 → planta) "
              "e canal de supervisão HIL pela VCP.")
@@ -361,7 +361,7 @@ def build(cfg: dict, R: dict[str, dict], tmp: Path) -> None:
                "`tools/can_smoke_check.py`) passou 4/4. No osciloscópio, o barramento tem dominante com CANH "
                f"{n(o['dominante']['CANH_V'], 2)} V e CANL {n(o['dominante']['CANL_V'], 2)} V (diferencial "
                f"{n(o['dominante']['diferencial_V'], 2)} V), recessivo em {n(o['recessivo']['CANH_V'], 2)} V e bit "
-               "de 2 µs (Fig. 3). Essa captura foi feita no diagnóstico de uma falha do adaptador: os GPIO4/GPIO6 "
+               f"de 2 µs (Fig. {w.fig_no + 1}). Essa captura foi feita no diagnóstico de uma falha do adaptador: os GPIO4/GPIO6 "
                "do ESP32-C3 pararam de funcionar e o TWAI foi movido para os GPIO7/GPIO10.")
         w.figure(svg_png(phys / "osc_can.svg", tmp, 1800), COL_W,
                  "CANH e CANL no osciloscópio (Hantek 6074BE), 500 kbit/s.")
@@ -380,7 +380,8 @@ def build(cfg: dict, R: dict[str, dict], tmp: Path) -> None:
         w.para(f"**Osciloscópio × medição na placa.** Num E8 de {n(eo['meta']['args']['duration'], 0)} s com a mesma "
                f"carga ({eo['run']}), o osciloscópio capturou {n(scope.get('quadros'))} quadros de 13 ms a "
                f"{n(scope.get('taxa_amostragem_MSa_s'), 2)} MSa/s e {n(scope.get('quadros_isr'))} quadros disparados em "
-               f"PB10 a {n(scope.get('taxa_isr_MSa_s'), 0)} MSa/s (Tabela VI, Fig. 4). O job da tTractionCtrl em PB5 "
+               f"PB10 a {n(scope.get('taxa_isr_MSa_s'), 0)} MSa/s (Tabela {roman(w.table_no + 1)}, "
+               f"Fig. {w.fig_no + 1}). O job da tTractionCtrl em PB5 "
                f"(início → fim, com preempções) chegou a {n(ctl_osc.get('max_us'))} µs, contra {n(tc.get('span_max_us'))} µs "
                f"do DWT; o jitter do período de 5 ms foi {n(per.get('jitter_max_us'))} µs nos dois. A ISR do FDCAN "
                f"em PB10 (só o callback) deu {n(isr_osc.get('max_us'))} µs, contra {n(isr(eo, 'FDCAN1_IT0').get('max_us'))} µs "
@@ -439,7 +440,7 @@ def build(cfg: dict, R: dict[str, dict], tmp: Path) -> None:
               "A RTA de -O0 é conservadora para um build otimizado, mas o C tem de ser medido no build entregue.")
     w.para("**Limitações e ameaças à validade.** O WCET medido é uma estimativa por baixo: cobre os caminhos "
            "exercitados nos ensaios, por isso a margem de 20 %. Os números são de -O0, o build entregue." + o2 +
-           " A LPUART1 está modelada com a linha saturada, o que infla a interferência. O modelo da planta "
+           " O RX da LPUART1 está modelado com a linha saturada, o que infla a interferência. O modelo da planta "
            "impõe o slip durante o evento de baixo μ, então ele mede a reação da ECU, mas não a física fina do "
            "pneu. A planta roda no PC sem garantias de tempo real; por isso os tempos de prazo são medidos na "
            "placa e a planta só conta atrasos.")
@@ -556,8 +557,9 @@ def ensaio_rows(R: dict[str, dict]) -> list[list[str]]:
                      f"{n(s.get('plant', {}).get('plant', {}).get('overheat_events'))} superaquecimentos"])
     if "E8_O2" in R:
         s = sys_("E8_O2")
-        rows.append(["E8 -O2", "mesma carga, `make OPT=-O2`",
-                     f"CPU {n(s.get('cpu_load_max_pct'))} %; scheduler suspenso {n(s.get('scheduler_lock_max_us'))} µs"])
+        rows.append(["E8 -O2", "mesma carga, 120 s, `make firmware-O2`",
+                     f"CPU {n(s.get('cpu_load_max_pct'))} %; C máx. tTractionCtrl {n(task(R['E8_O2'], 'tTractionCtrl').get('C_max_us'))} µs; "
+                     f"U da RTA {n(R['E8_O2']['rta']['u_total'] * 100)} %; {n(s.get('control_deadline_misses'))} prazos perdidos"])
     return rows
 
 
@@ -587,7 +589,7 @@ def misc_text(R: dict[str, dict]) -> str:
     plant = s.get("plant", {})
     hil = plant.get("hil", {})
     errs = s.get("pc_parse_errors", [])
-    when = ", ".join(f"{e['t_s']:.2f} s" for e in errs[:3]) or "—"
+    when = ", ".join(f"{e['t_s']:.2f} s".replace(".", ",") for e in errs[:3]) or "—"
     cmd = plant.get("ecu_command", {})
     return (f"**Erros de CRC e idade do comando.** Os {n(hil.get('crc_errors'))} erro(s) de CRC e "
             f"{n(hil.get('length_errors'))} de comprimento do E8 são do parser do PC, na direção ECU → PC, em "
