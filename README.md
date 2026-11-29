@@ -15,9 +15,9 @@ jitter, pilhas e uso de CPU medidos na placa.
 | `modelo/` | diagramas SysML/UML |
 | `analise/` | tarefas, RTA, dimensionamento de filas e memória |
 | `ensaios/` | um diretório por ensaio: CSV da planta, mensagens da ECU, `candump`, medições |
-| `docs/` | rastreabilidade R1–R11, `mudancas.md`, proposta M0 (`propostagf.pdf`), M1 (`M1_Modelagem_e_Analise.pdf`), M2 (`M2_Integracao_e_Medicoes.pdf`) |
+| `docs/` | rastreabilidade, `mudancas.md`, proposta M0 (`propostagf.pdf`), M1, M2 e relatório final (`M3_Relatorio_Final.pdf`), modelos e planilha RTA do professor |
 | `tests/` | testes de host (controlador, J1939, protocolo HIL) |
-| `tools/` | scripts do PC: subir o C3CAN e conferir o teste de fumaça |
+| `tools/` | scripts do PC: subir o C3CAN, conferir o teste de fumaça, medir no osciloscópio |
 
 `simulador/` é o painel React antigo, substituído por `planta/` (ver
 `simulador/README.md`).
@@ -171,6 +171,21 @@ selecione `firmware/traction_ecu` (e, se quiser, `firmware/can_smoke_test`).
   (`Middlewares/Third_Party/FreeRTOS`).
 - Firmware do C3CAN — projeto próprio separado (ESP-IDF), usado apenas como
   ferramenta de bancada.
+
+## Entrega final (M3)
+
+- Relatório: `docs/M3_Relatorio_Final.pdf` (modelo de artigo do professor),
+  gerado por `make m3` a partir dos ensaios de `docs/m3/config.json`
+  (`pip install -r docs/m3/requirements.txt`: python-docx, cairosvg, openpyxl;
+  LibreOffice para o PDF).
+- Ensaios E1–E9 do M3: roteiro em `ensaios/README.md`.
+- RTA na planilha oficial: `python3 analise/planilha_oficial.py ensaios/<E8>`.
+- Osciloscópio (Hantek 6074BE, CH1 PB10, CH2 PB5, CH3 PA8):
+  `~/Documents/Projects/hantek/.venv/bin/python tools/osc_medir.py ensaios/<E8>`.
+- Variantes: `make firmware-O2` (comparação de C) e `make firmware-overrun`
+  (E9, prazo perdido proposital; nunca use nos outros ensaios).
+- Mudanças do M2 para o M3: `docs/mudancas.md`; matriz completa:
+  `docs/rastreabilidade.md`.
 
 ## Ensaios e medições (M2)
 

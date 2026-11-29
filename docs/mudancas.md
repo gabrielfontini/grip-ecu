@@ -4,6 +4,98 @@ Mudanças de requisito, de arquitetura ou de hardware em relação ao marco
 anterior, com o motivo e a evidência. Cada item aponta o commit ou o arquivo
 em que a mudança aparece.
 
+## M2 → M3
+
+Respostas à devolutiva do M2 (nota 95). Nenhuma mudança de escopo: os
+Must/Should/Could do contrato continuam os mesmos.
+
+### 1. tHilRx periódica (feedback: T = 10 ms na RTA × ~3 400 ativações/s)
+
+- **Problema:** a tHilRx bloqueava no `hil_rx_stream` com nível de disparo de
+  1 byte, então acordava a cada byte que a ISR da LPUART1 entregava (1 025 904
+  ativações em 300 s no E8 do M2). A RTA usava T = 10 ms (um quadro da planta a
+  cada 10 ms), o que subestimava a interferência sobre a tHilCtrl, a tHilTx, o
+  Tmr Svc e a tDiagnostics.
+- **Opções:** (a) manter o firmware e modelar T = 1 byte (43,4 µs) com o C por
+  byte: U da tHilRx > 100 % com o C máximo, inviável; (b) acordar por quadro
+  com a interrupção de linha ociosa: continua dependendo de uma hipótese sobre
+  o PC; (c) tarefa periódica que esvazia o buffer.
+- **Decisão:** (c). `HilRxTask` usa `vTaskDelayUntil(10 ms)` e lê o stream
+  com timeout 0 até esvaziar (no máximo 512 B por job). T fica exato; o C cobre
+  todos os bytes acumulados em 10 ms; a CPU da tarefa cai. O stream de 512 B
+  já cobria o maior intervalo entre leituras (T + R ≤ 20 ms → 461 B).
+- **Custo:** um quadro da planta pode esperar até 10 ms para ser lido. A
+  tarefa é soft e, no caminho CAN, as rodas chegam pelo CAN.
+- **Onde:** `HilRxTask` em `traction_ecu.c`; nota 3 de `analise/tarefas.md`;
+  `modelo/svg/06_stm_tHilRx.svg`.
+
+### 2. C das ISRs medido (feedback: medir o C da ISR)
+
+- Cada handler (FDCAN1_IT0, FDCAN1_IT1, EXTI15_10, LPUART1, TIM6) é medido
+  pelo DWT da entrada à saída (`EcuDiag_IsrExit`), e o resultado vai na nova
+  mensagem HIL **0x89**. A RTA usa esses valores × 1,2 no lugar das
+  estimativas do M1.
+- 0x87/0x88 ficam reservadas para o extra do airbag (branch `extra-airbag`). A
+  tDiagnostics passa a ter 6 mensagens em rodízio (cada uma a cada 1,2 s).
+- A mesma 0x89 traz os contadores do parser HIL da ECU (quadros válidos,
+  erros de CRC e de cabeçalho), evidência do E6, e as flags do build
+  (-O2, `TEST=overrun`, `WHEEL_SRC=hil`).
+
+### 3. Osciloscópio: Hantek 6074BE com estatística (feedback: conferência por PB10/PB5/PA8)
+
+O osciloscópio disponível é um Hantek 6074BE USB, com biblioteca Python
+própria. `tools/osc_medir.py` captura PB10, PB5 e PA8 por milhares de quadros
+e grava `osciloscopio.json` (n, máximo, média e p99 de cada largura, jitter do
+período de 5 ms de PB5) e `osc_tracos.svg`.
+
+### 4. E8 com a carga completa (feedback: cangen e B1 ausentes no E8)
+
+O `cangen` do M2 usava o ID 0x18FFAA00, que o filtro do FDCAN rejeita no
+hardware: os 500 quadros/s estavam no barramento (`candump.log`), mas a ECU
+não os via. No M3 o `cangen` usa o PGN do EBC2 com origem 0xFE e dados "não
+disponível" (0xFF…): passa pelo filtro, gera ISR, ocupa a fila e a tCanRx, e é
+descartado no decodificador sem mexer no estado. O executor lança o `cangen`
+sozinho (`--cangen`), e o B1 é apertado durante o E8.
+
+### 5. Ensaios de falha E3–E6 e E9
+
+O executor ganhou `--mute-can-every` (E3, a planta para HRW/EEC1/EBC2 e mede o
+tempo até o TSC1 com limite 0 %) e `--garbage-every` (E6, lixo, CRC errado e
+cabeçalho inválido na VCP). E4 é o curto CANH–CANL manual, E5 a rajada no
+máximo do adaptador, e E9 usa `make firmware-overrun` (a tTractionCtrl prende a
+CPU por 120 ms a cada 2 s).
+
+### 6. Itens sem explicação no E8 do M2
+
+- **5 superaquecimentos:** o evento de baixo μ do cenário impõe ≥ 32 % de slip às
+  rodas motrizes por 1,8 s a cada 5 s, independentemente do torque, e o
+  aquecimento é ∝ atrito × velocidade de escorregamento. Acima de ~150 km/h
+  isso supera o resfriamento. Nos 2 s antes de cada evento não houve timeout
+  da ECU, e a maior idade do comando foi 8,4 ms (`medicoes.md` traz a tabela).
+- **1 erro de CRC:** é do parser do PC (direção ECU → PC). A planta abre a VCP
+  com a ECU já transmitindo e o primeiro quadro chega cortado; todos os
+  ensaios têm exatamente um (CRC ou comprimento). Desde o M3 o instante de cada
+  erro vai para o `ecu.jsonl` (`pc_parse_error`).
+- **Idade do comando 17,3 × 10,7 ms:** o `age_ms` do `summary.json` era a idade
+  **no instante** em que o resumo foi gravado, na thread principal e até 10 ms
+  depois da última leitura do CAN; não era um máximo. O 10,7 ms é o máximo
+  amostrado no CSV, logo após cada leitura. O resumo agora traz
+  `age_at_end_ms` e `age_max_ms`.
+
+### 7. Planilha RTA oficial
+
+`analise/planilha_oficial.py` lança os mesmos C, T, D e B na planilha do
+professor (`docs/Projeto_SE2_Planilha_RTA.xlsx`), recalcula no LibreOffice e
+grava a captura em PDF. Ela tem 15 linhas e não tem S nem J: as ISRs vão
+agrupadas em 5 linhas, e o S das gatekeepers entra no B da própria tarefa.
+
+### 8. Rastreabilidade e modelo
+
+`docs/rastreabilidade.md` refeita no formato do apêndice A do modelo de
+relatório (requisito → modelo → código → ensaio → medição), sem pendências.
+Diagramas regenerados com o código final (transceivers, VCP a 230 400, tHilRx,
+osciloscópio).
+
 ## M1 → M2
 
 ### 1. VCP do HIL de 115 200 para 230 400 bit/s (feedback do M1: tHilTx)
