@@ -103,6 +103,19 @@ class HilTests(unittest.TestCase):
         self.assertAlmostEqual(counters["tasks"][0]["mutex_hold_max_us"], 2.0)
         self.assertEqual(counters["tasks"][8]["mutex_wait_max_us"], 9)
 
+    def test_isr_message_layout_matches_firmware(self) -> None:
+        # EcuIsrPayload: 5H isr_max_01us, 5I count, H bytes, I ok, 2H errors, 2B
+        payload = struct.pack("<5H5IHI2H2B", 52, 31, 18, 25, 9,
+                              1000, 2, 10, 4500, 300000, 44, 3000, 4, 2, 0x03, 0)
+        self.assertEqual(len(payload), 42)
+        decoded = hil_protocol.decode_isr(hil_protocol.HilMessage(0x89, 0, payload))
+        self.assertEqual(decoded["isrs"][0], {"name": "FDCAN1_IT0", "max_us": 5.2,
+                                              "count": 1000})
+        self.assertEqual(decoded["hil_rx_bytes_max"], 44)
+        self.assertEqual(decoded["hil_rx_crc_errors"], 4)
+        self.assertEqual(decoded["build"], {"optimised": True, "test_overrun": True,
+                                            "wheel_src_hil": False})
+
     def test_actuator_echoes_plant_sequence(self) -> None:
         old = hil_protocol.HilMessage(hil_protocol.MSG_ACTUATOR_COMMAND, 1,
                                       struct.pack("<2fII", 40.0, 0.1, 4, 9))

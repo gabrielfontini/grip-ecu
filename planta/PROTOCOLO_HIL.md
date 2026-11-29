@@ -68,9 +68,10 @@ Formato `<9I2H9H3H`, 64 bytes:
 ### Cadência das mensagens 0x82–0x86
 
 A tDiagnostics roda a cada 200 ms e envia **uma** mensagem por ativação, em
-rodízio (0x82, 0x83, 0x84, 0x85, 0x86). Cada uma sai a 1 Hz, e a tHilTx nunca
-tem mais de um quadro de diagnóstico (≤ 72 B) à frente da 0x81 de 10 ms. No
-M1 as três saíam juntas e a RTA dava R = 24,4 ms > D = 10 ms para a tHilTx.
+rodízio (0x82, 0x83, 0x84, 0x85, 0x86 e, desde o M3, 0x89). Cada uma sai a cada
+1,2 s, e a tHilTx nunca tem mais de um quadro de diagnóstico (≤ 72 B) à frente
+da 0x81 de 10 ms. No M1 as três saíam juntas e a RTA dava R = 24,4 ms > D = 10 ms
+para a tHilTx.
 
 ### 0x83 — temporização, ECU para PC
 
@@ -107,6 +108,23 @@ Formato `<9H9H9H3H`, 60 bytes:
 Formato `<9I9H9BB`, 64 bytes: ativações por tarefa (nº de amostras), maior
 seção crítica no `state_mutex` por tarefa (0,1 µs), maior espera para obtê-lo
 por tarefa (µs, satura em 255) e timeouts do mutex.
+
+### 0x89 — ISRs e parser HIL da ECU, ECU para PC (M3)
+
+Formato `<5H5IHI2H2B`, 42 bytes:
+
+- `isr_max[5]` em 0,1 µs e `isr_count[5]`: maior duração e número de entradas
+  de FDCAN1_IT0 (RX FIFO0 + TX completo), FDCAN1_IT1 (erro/bus-off),
+  EXTI15_10 (B1), LPUART1 (1 byte RX ou TX) e TIM6 (timebase da HAL). DWT da
+  entrada à saída do `IRQHandler`, com o despacho da HAL; uma ISR preemptada
+  por outra de prioridade NVIC maior conta também o tempo da outra;
+- maior número de bytes que a tHilRx esvaziou numa ativação;
+- contadores do parser da ECU: quadros válidos, erros de CRC e de cabeçalho
+  (versão ou comprimento inválidos) — evidência do E6;
+- flags do build: bit 0 otimizado (`make OPT=-O2`), bit 1 `make TEST=overrun`
+  (E9), bit 2 `WHEEL_SRC=hil`.
+
+0x87 e 0x88 ficam reservadas para o extra do airbag (branch `extra-airbag`).
 
 Os valores máximos são acumulados desde o reset da placa.
 

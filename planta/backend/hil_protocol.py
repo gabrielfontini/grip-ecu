@@ -15,8 +15,10 @@ MSG_TIMING = 0x83
 MSG_RUNTIME = 0x84
 MSG_EXEC = 0x85
 MSG_EXEC_COUNTERS = 0x86
+MSG_ISR_TIMING = 0x89          # M3; 0x87/0x88 reserved for the airbag extra
 TASK_NAMES = ("tCanRx", "tEstimator", "tTractionCtrl", "tCanTx", "tSafety",
               "tDiagnostics", "tHilRx", "tHilCtrl", "tHilTx")
+ISR_NAMES = ("FDCAN1_IT0", "FDCAN1_IT1", "EXTI15_10 (B1)", "LPUART1", "TIM6")
 
 
 def crc16(data: bytes) -> int:
@@ -191,10 +193,30 @@ def decode_counters(message: HilMessage) -> dict[str, object] | None:
     }
 
 
+def decode_isr(message: HilMessage) -> dict[str, object] | None:
+    """0x89: longest handler and entries per ISR (DWT), tHilRx parser counters
+    and build flags (EcuIsrPayload)."""
+    if message.message_type != MSG_ISR_TIMING or len(message.payload) != 42:
+        return None
+    values = struct.unpack("<5H5IHI2H2B", message.payload)
+    flags = values[14]
+    return {
+        "isrs": [{"name": name, "max_us": values[i] / 10.0, "count": values[5 + i]}
+                 for i, name in enumerate(ISR_NAMES)],
+        "hil_rx_bytes_max": values[10],
+        "hil_rx_frames_ok": values[11],
+        "hil_rx_crc_errors": values[12],
+        "hil_rx_header_errors": values[13],
+        "build": {"optimised": bool(flags & 1), "test_overrun": bool(flags & 2),
+                  "wheel_src_hil": bool(flags & 4)},
+    }
+
+
 DECODERS = {
     MSG_DIAGNOSTICS: ("diagnostics", decode_diagnostics),
     MSG_TIMING: ("timing", decode_timing),
     MSG_RUNTIME: ("runtime", decode_runtime),
     MSG_EXEC: ("exec", decode_exec),
     MSG_EXEC_COUNTERS: ("counters", decode_counters),
+    MSG_ISR_TIMING: ("isr", decode_isr),
 }

@@ -10,7 +10,8 @@
 
 Creates ensaios/<YYYY-MM-DD>_<name>/ with
     plant.csv      100 Hz plant log (speeds, slip, torque limit, TSC1 age...)
-    ecu.jsonl      every ECU supervision message 0x82-0x86 (JSON Lines)
+    ecu.jsonl      every ECU supervision message 0x82-0x86 and 0x89, plus the
+                   PC-side HIL parse errors with their time (JSON Lines)
     summary.json   plant-side figures: command arrivals/late/timeouts,
                    HIL round trip per frame, CAN/HIL counters, last ECU data
     meta.json      git commit, arguments and start time
@@ -87,6 +88,21 @@ def main() -> None:
     parser.add_argument("--reset-ecu", action="store_true",
                         help="reset the NUCLEO through the ST-LINK first, so the "
                              "ECU maxima (C, R, J, B) start from zero")
+    parser.add_argument("--cangen", metavar="ARGS",
+                        help="run `cangen <can-interface> ARGS` during the test, e.g. "
+                             "\"-g 2 -I 18FEBFFE -L 8 -D FFFFFFFFFFFFFFFF\" (EBC2 from "
+                             "SA 0xFE with 'not available' data: passes the FDCAN "
+                             "filter, reaches tCanRx and is ignored)")
+    parser.add_argument("--cangen-from", type=float, default=0.0,
+                        help="start cangen N s into the test")
+    parser.add_argument("--mute-can-every", type=float, default=0.0,
+                        help="E3: stop HRW/EEC1/EBC2 every N s (0 = never)")
+    parser.add_argument("--mute-can-for", type=float, default=0.5,
+                        help="E3: how long each CAN silence lasts [s]")
+    parser.add_argument("--garbage-every", type=float, default=0.0,
+                        help="E6: write noise + bad-CRC + bad-length frames on the "
+                             "VCP every N s (0 = never)")
+    parser.add_argument("--garbage-bytes", type=int, default=64)
     parser.add_argument("--note", default="", help="free text stored in meta.json")
     parser.add_argument("--out", default=str(ROOT / "ensaios"))
     args = parser.parse_args()
@@ -119,13 +135,29 @@ def main() -> None:
 
     engine.start()
     start = time.monotonic()
-    next_slip = args.slip_every if args.slip_every > 0 else float("inf")
+    never = float("inf")
+    next_slip = args.slip_every if args.slip_every > 0 else never
+    next_mute = args.mute_can_every if args.mute_can_every > 0 else never
+    next_garbage = args.garbage_every if args.garbage_every > 0 else never
+    cangen: subprocess.Popen | None = None
+    cangen_at = args.cangen_from if args.cangen else never
     next_print = 5.0
     try:
         while (elapsed := time.monotonic() - start) < args.duration:
             if elapsed >= next_slip:
                 engine.command({"action": "inject_slip"})
                 next_slip += args.slip_every
+            if elapsed >= next_mute:
+                engine.command({"action": "mute_can", "duration_s": args.mute_can_for})
+                next_mute += args.mute_can_every
+            if elapsed >= next_garbage:
+                engine.command({"action": "inject_garbage", "nbytes": args.garbage_bytes})
+                next_garbage += args.garbage_every
+            if elapsed >= cangen_at:
+                cangen_at = never
+                cangen = subprocess.Popen(["cangen", args.can_interface or "can0",
+                                           *args.cangen.split()])
+                print(f"  cangen {args.cangen} (pid {cangen.pid})", flush=True)
             if elapsed >= next_print:
                 next_print += 5.0
                 snap = engine.snapshot(include_history=False)
@@ -139,10 +171,15 @@ def main() -> None:
     except KeyboardInterrupt:
         print("interrompido", flush=True)
     finally:
+        if cangen is not None:
+            cangen.terminate()
+            cangen.wait(timeout=2)
         summary = engine.summary()
         engine.stop()
         (out / "summary.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False),
                                           encoding="utf-8")
+    for fault in summary["faults"]:
+        print(f"  {fault}", flush=True)
     cmd = summary["ecu_command"]
     print(f"comandos da ECU: {cmd['received']} recebidos, {cmd['late']} atrasados "
           f"(> 15 ms), {cmd['timeouts']} timeouts; maior intervalo "

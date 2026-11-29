@@ -95,7 +95,7 @@ class SocketCanAdapter:
 class SerialHilAdapter:
     """ST-LINK VCP link: plant frames out (0x01), ECU frames in (0x81-0x86).
 
-    Every supervision message (0x82-0x86) is handed to `on_message` so the
+    Every supervision message (0x82-0x86, 0x89) is handed to `on_message` so the
     engine can log it. Each 0x81 carries the sequence of the plant frame the
     ECU used; the first 0x81 that echoes a sequence closes a plant-side round
     trip (PC -> USB/VCP -> ECU tasks -> VCP/USB -> PC), kept in `e2e_ms`.
@@ -113,6 +113,12 @@ class SerialHilAdapter:
         self.last_runtime: dict[str, object] = {}
         self.last_exec: dict[str, object] = {}
         self.last_counters: dict[str, object] = {}
+        self.last_isr: dict[str, object] = {}
+        # (time, crc_errors, length_errors) every time the PC-side parser
+        # drops a frame, so each error can be placed in the run.
+        self.parse_errors: deque[tuple[float, int, int]] = deque(maxlen=256)
+        self.garbage_bytes = 0
+        self.garbage_frames = 0
         self.last_actuator: dict[str, float | int] = {}
         self.new_actuators: list[tuple[float, dict[str, float | int]]] = []
         self.on_message: Callable[[str, dict[str, object]], None] | None = None
@@ -154,8 +160,12 @@ class SerialHilAdapter:
             if not data:
                 continue
             now = time.monotonic()
+            errors = self.parser.crc_errors + self.parser.length_errors
             for message in self.parser.feed(data):
                 self._inbox.append((now, message))
+            if self.parser.crc_errors + self.parser.length_errors != errors:
+                self.parse_errors.append((now, self.parser.crc_errors,
+                                          self.parser.length_errors))
 
     @property
     def connected(self) -> bool:
@@ -182,6 +192,26 @@ class SerialHilAdapter:
             self.error = f"HIL serial TX: {exc}"
             return False
 
+    def inject_garbage(self, nbytes: int = 64) -> bool:
+        """E6: random bytes, a frame with a broken CRC and a header with an
+        invalid length, written between two plant frames. The ECU parser must
+        count them and resynchronize on the next valid frame."""
+        if not self.connected:
+            return False
+        import os
+        good = hil_protocol.encode(hil_protocol.MSG_PLANT_STATE, 0, bytes(28))
+        bad_crc = good[:-1] + bytes((good[-1] ^ 0xFF,))
+        bad_len = hil_protocol.SOF + bytes((hil_protocol.VERSION, 0x01, 200, 0))
+        noise = os.urandom(nbytes).replace(hil_protocol.SOF, b"\x00\x00")
+        try:
+            self.serial.write(noise + bad_crc + bad_len)
+        except (OSError, TimeoutError) as exc:
+            self.error = f"HIL serial TX: {exc}"
+            return False
+        self.garbage_bytes += len(noise) + len(bad_crc) + len(bad_len)
+        self.garbage_frames += 1
+        return True
+
     def _actuator(self, now: float, actuator: dict[str, float | int]) -> None:
         self.last_actuator = actuator
         self.actuator_frames += 1
@@ -207,6 +237,12 @@ class SerialHilAdapter:
                 "p99_ms": values[min(len(values) - 1, int(len(values) * 0.99))]}
 
     def poll(self) -> None:
+        while self.parse_errors:
+            when, crc, length = self.parse_errors.popleft()
+            if self.on_message is not None:
+                self.on_message("pc_parse_error", {"at_monotonic": when,
+                                                   "crc_errors": crc,
+                                                   "length_errors": length})
         while self._inbox:
             now, message = self._inbox.popleft()
             self.rx_frames += 1

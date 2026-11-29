@@ -64,6 +64,7 @@ class Tsc1Monitor:
         self.timeouts = 0
         self.last_arrival: float | None = None
         self.max_interval_s = 0.0
+        self.max_age_s = 0.0          # sampled every plant step, right after polling
         self.intervals_ms: deque[float] = deque(maxlen=120)
         self._timed_out = False
 
@@ -81,6 +82,12 @@ class Tsc1Monitor:
     def age(self, now: float) -> float:
         return float("inf") if self.last_arrival is None else now - self.last_arrival
 
+    def sample_age(self, now: float) -> float:
+        age = self.age(now)
+        if age != float("inf"):
+            self.max_age_s = max(self.max_age_s, age)
+        return age
+
     def check_timeout(self, now: float) -> bool:
         """True once per timeout episode."""
         if self.last_arrival is not None and not self._timed_out and \
@@ -97,6 +104,7 @@ class Tsc1Monitor:
             "late": self.late,
             "timeouts": self.timeouts,
             "age_ms": None if age == float("inf") else age * 1000.0,
+            "age_max_ms": self.max_age_s * 1000.0,
             "max_interval_ms": self.max_interval_s * 1000.0,
             "intervals_ms": list(self.intervals_ms)[-60:],
         }
@@ -133,6 +141,11 @@ class SimulationEngine:
         self._previous_tc = False
         self._previous_overheat = False
         self._no_ecu_reported = False
+        # E3: the plant stops publishing HRW/EEC1/EBC2 (sensor loss) and
+        # measures how long the ECU takes to send TSC1 with a 0 % limit.
+        self._can_muted_until = 0.0
+        self.fault_log: list[dict[str, Any]] = []
+        self._mute_pending: dict[str, Any] | None = None
         self._next_hrw = self._next_eec1 = self._next_ebc2 = 0.0
         self._next_hil = self._next_history = self._next_virtual_tsc = 0.0
         self._csv_file: TextIO | None = None
@@ -238,6 +251,8 @@ class SimulationEngine:
         return True, next_time
 
     def _send_vehicle_can(self, now: float, snapshot: dict[str, Any]) -> None:
+        if now < self._can_muted_until:
+            return
         wheel_speeds = [wheel["speed_kph"] for wheel in snapshot["wheels"]]
         due, self._next_hrw = self._due(now, self._next_hrw, HRW_PERIOD_S)
         if due:
@@ -257,6 +272,13 @@ class SimulationEngine:
             if tsc1 is not None:
                 self.external_active, self.external_limit = tsc1
                 self.tsc1.arrival(arrived)
+                pending = self._mute_pending
+                if pending is not None and tsc1[0] and tsc1[1] <= 0.0:
+                    pending["zero_limit_after_ms"] = round(
+                        (arrived - pending["last_frame_at"]) * 1000.0, 1)
+                    pending["zero_limit_after_mute_ms"] = round(
+                        (arrived - pending["muted_at"]) * 1000.0, 1)
+                    self._mute_pending = None
                 self._record_frame(now, "TX", identifier, data, "TSC1")
                 continue
             status = j1939.decode_tc_status(identifier, data)
@@ -349,7 +371,7 @@ class SimulationEngine:
 
     def _write_csv(self, now: float, snapshot: dict[str, Any]) -> None:
         wheels = snapshot["wheels"]
-        age = self.tsc1.age(now)
+        age = self.tsc1.sample_age(now)
         self._csv.writerow((
             f"{snapshot['elapsed_s']:.3f}", snapshot["control_source"],
             f"{snapshot['vehicle_speed_kph']:.3f}",
@@ -404,6 +426,23 @@ class SimulationEngine:
                 self.model.reset()
                 self.history.clear()
                 self._alert("info", "Sessão reiniciada", "Estado dinâmico e histórico zerados.")
+            elif action == "mute_can":
+                duration = float(payload.get("duration_s", 1.0))
+                now = time.monotonic()
+                last_frame = max(self._next_hrw - HRW_PERIOD_S, now - HRW_PERIOD_S)
+                self._can_muted_until = now + duration
+                entry = {"test": "E3 sensor loss", "t_s": round(now - self.started_at, 3),
+                         "duration_s": duration, "muted_at": now,
+                         "last_frame_at": last_frame}
+                self.fault_log.append(entry)
+                self._mute_pending = entry
+                self._alert("warning", "E3: CAN da planta mudo",
+                            f"HRW/EEC1/EBC2 suspensos por {duration:.1f} s.")
+            elif action == "inject_garbage":
+                ok = self.hil.inject_garbage(int(payload.get("nbytes", 64)))
+                self.fault_log.append({"test": "E6 HIL garbage",
+                                       "t_s": round(time.monotonic() - self.started_at, 3),
+                                       "ok": ok, "bytes_total": self.hil.garbage_bytes})
             elif action == "inject_slip":
                 self.model.inject_slip(float(payload.get("duration_s", 1.8)))
                 self._alert("warning", "Evento esporádico: placa de baixo μ",
@@ -483,6 +522,9 @@ class SimulationEngine:
             now = time.monotonic()
             tsc1 = self.tsc1.snapshot(now)
             tsc1.pop("intervals_ms", None)
+            # Instantaneous age when the summary is written (main thread, up
+            # to one 10 ms plant step after the last poll): not a maximum.
+            tsc1["age_at_end_ms"] = tsc1.pop("age_ms")
             state = self.model.snapshot()
             return {
                 "link": self.link,
@@ -499,11 +541,17 @@ class SimulationEngine:
                         "length_errors": self.hil.parser.length_errors},
                 "can": {"rx": self.rx_count, "tx": self.tx_count, "loss": self.loss_count,
                         "frame_counts": dict(self.frame_counts)},
+                "faults": [{k: v for k, v in entry.items()
+                            if k not in ("muted_at", "last_frame_at")}
+                           for entry in self.fault_log],
+                "hil_garbage": {"bytes": self.hil.garbage_bytes,
+                                "bursts": self.hil.garbage_frames},
                 "plant": {"overheat_events": self.model.overheat_events,
                           "final_speed_kph": round(state["vehicle_speed_kph"], 2)},
                 "ecu_last": {"diagnostics": self.hil.last_diagnostics,
                              "timing": self.hil.last_timing,
                              "runtime": self.hil.last_runtime,
                              "exec": self.hil.last_exec,
-                             "counters": self.hil.last_counters},
+                             "counters": self.hil.last_counters,
+                             "isr": self.hil.last_isr},
             }
