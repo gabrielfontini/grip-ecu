@@ -66,6 +66,8 @@ ISR_MEASURED = {"FDCAN1_IT0 RX FIFO0": ("FDCAN1_IT0", 1),
                 "EXTI15_10 (B1/PC13)": ("EXTI15_10 (B1)", 10),
                 "LPUART1 RX (1 byte)": ("LPUART1", 1),
                 "LPUART1 TX (1 byte)": ("LPUART1", 1),
+                "LPUART1 TX 0x81": ("LPUART1", 29),          # 28 B + TC
+                "LPUART1 TX diagnóstico": ("LPUART1", 73),   # ≤ 72 B + TC
                 "TIM6 (timebase da HAL)": ("TIM6", 1)}
 FLAG_TYRE_OVERHEAT = 1 << 1
 FLAG_ECU_TIMEOUT = 1 << 2
@@ -261,6 +263,19 @@ def rta_measured(tasks: list[dict], system: dict, margin: float) -> dict:
             it.T = byte_us
             it.basis = f"{VCP_BAUD_M2 // 10} B/s com a linha saturada (230 400 bit/s)"
     isr = {i["name"]: i for i in (system.get("isr") or {}).get("isrs", [])}
+    if isr:
+        # M3: o TX da LPUART1 é gerado pela própria ECU (a tHilTx é o único
+        # transmissor): uma 0x81 a cada 10 ms e uma mensagem de diagnóstico a
+        # cada 200 ms, cada byte uma IRQ + 1 IRQ de TC por mensagem. O RX
+        # continua com a linha saturada (o PC é externo: caso seguro).
+        at = next(k for k, it in enumerate(items) if it.name == "LPUART1 TX (1 byte)")
+        diag_bytes = max(v for k, v in MSG_BYTES_M2.items() if k != "0x81")
+        items[at:at + 1] = [
+            rta.Item("LPUART1 TX 0x81", "ISR", "7", 10_000, None, MSG_BYTES_M2["0x81"] + 1,
+                     basis="0x81 (28 B) + TC: 29 IRQs a cada 10 ms"),
+            rta.Item("LPUART1 TX diagnóstico", "ISR", "7", T_DIAG_M2_US, None, diag_bytes + 1,
+                     basis=f"1 mensagem de diagnóstico (≤ {diag_bytes} B) + TC a cada 200 ms"),
+        ]
     for it in items:                       # M3: C das ISRs medido pelo DWT (0x89)
         name, per_item = ISR_MEASURED.get(it.name, (None, 1))
         m = isr.get(name)
@@ -268,7 +283,8 @@ def rta_measured(tasks: list[dict], system: dict, margin: float) -> dict:
             continue
         it.C = math.ceil(m["max_us"] * per_item * margin * 10) / 10
         it.basis = (f"C medido {m['max_us']} µs (DWT, n={m['count']})"
-                    + (f" × {per_item} bordas" if per_item > 1 else "")
+                    + (f" × {per_item} {'bordas' if 'B1' in it.name else 'IRQs'}"
+                       if per_item > 1 else "")
                     + f" × {margin:g}; " + it.basis)
     rows = []
     for it in items:

@@ -43,9 +43,11 @@ FIRST_ROW, LAST_ROW = 7, 21
 ISR_GROUPS = (
     ("ISR SysTick + TIM6 (tick 1 kHz)", ("SysTick (tick do FreeRTOS)", "TIM6 (timebase da HAL)"), None),
     ("ISR FDCAN1_IT0 RX + TX completo", ("FDCAN1_IT0 RX FIFO0", "FDCAN1 TX completo"), None),
-    ("ISR FDCAN1_IT1 erro/bus-off", ("FDCAN1_IT1 erro/bus-off",), None),
-    ("ISR EXTI15_10 (B1, rajada de bounce)", ("EXTI15_10 (B1/PC13)",), None),
-    ("ISR LPUART1 RX + TX (por byte)", ("LPUART1 RX (1 byte)", "LPUART1 TX (1 byte)"), None),
+    ("ISR FDCAN1_IT1 erro/bus-off + EXTI15_10 (B1, rajada de bounce)",
+     ("FDCAN1_IT1 erro/bus-off", "EXTI15_10 (B1/PC13)"), None),
+    ("ISR LPUART1 RX (por byte, linha saturada)", ("LPUART1 RX (1 byte)",), None),
+    ("ISR LPUART1 TX (0x81 a cada 10 ms + diagnóstico a cada 200 ms)",
+     ("LPUART1 TX 0x81", "LPUART1 TX diagnóstico"), None),
 )
 
 

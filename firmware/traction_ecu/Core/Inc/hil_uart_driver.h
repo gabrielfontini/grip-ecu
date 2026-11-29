@@ -29,5 +29,7 @@ void HilUart_BindTxTask(TaskHandle_t task);
 bool HilUart_Start(void);
 bool HilUart_Send(const uint8_t *data, uint16_t length, TickType_t timeout);
 void HilUart_GetStats(HilUartStats *stats);
+/* LPUART1_IRQHandler (stm32g4xx_it.c) calls this; the HAL IRQ path is not used. */
+void HilUart_IrqHandler(void);
 
 #endif

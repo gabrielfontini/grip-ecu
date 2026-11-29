@@ -215,7 +215,12 @@ static volatile uint32_t isr_nested_total;
 
 EcuIsrStamp EcuDiag_IsrEnter(void)
 {
+  /* Both reads must see the same instant: a higher-priority ISR that
+   * completed between them would be charged to this one. */
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
   EcuIsrStamp stamp = {DWT->CYCCNT, isr_nested_total};
+  __set_PRIMASK(primask);
   return stamp;
 }
 

@@ -23,6 +23,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "ecu_diag.h"
+#include "hil_uart_driver.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -225,7 +226,7 @@ void TIM6_DAC_IRQHandler(void)
 void LPUART1_IRQHandler(void)
 {
   EcuIsrStamp isr_start = EcuDiag_IsrEnter();
-  HAL_UART_IRQHandler(&hcom_uart[COM1]);
+  HilUart_IrqHandler();
   EcuDiag_IsrExit(ECU_ISR_LPUART1, isr_start);
 }
 
