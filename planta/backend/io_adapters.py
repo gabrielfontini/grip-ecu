@@ -13,6 +13,9 @@ from typing import Any, Callable
 from . import hil_protocol, j1939
 
 
+SO_TIMESTAMPNS = getattr(socket, "SO_TIMESTAMPNS", 35)   # Linux
+
+
 class SocketCanAdapter:
     FRAME_FORMAT = "=IB3x8s"
 
@@ -29,6 +32,10 @@ class SocketCanAdapter:
             can_socket = socket.socket(socket.PF_CAN, socket.SOCK_RAW, socket.CAN_RAW)
             can_socket.settimeout(0.05)
             can_socket.bind((interface,))
+            # Kernel receive timestamp per frame: the TSC1 period is measured
+            # from when the frame reached the PC, not from when this Python
+            # thread got the GIL (a loaded PC used to show false "late" TSC1).
+            can_socket.setsockopt(socket.SOL_SOCKET, SO_TIMESTAMPNS, 1)
             self.socket = can_socket
         except OSError as exc:
             self.error = f"SocketCAN {interface}: {exc}"
@@ -43,7 +50,7 @@ class SocketCanAdapter:
         size = struct.calcsize(self.FRAME_FORMAT)
         while not self._stop.is_set() and self.socket is not None:
             try:
-                raw = self.socket.recv(size)
+                raw, ancillary, _flags, _addr = self.socket.recvmsg(size, socket.CMSG_SPACE(16))
             except socket.timeout:
                 continue
             except OSError as exc:
@@ -51,6 +58,12 @@ class SocketCanAdapter:
                     self.error = f"SocketCAN RX: {exc}"
                 return
             now = time.monotonic()
+            for level, kind, cdata in ancillary:
+                if level == socket.SOL_SOCKET and kind == SO_TIMESTAMPNS and len(cdata) >= 16:
+                    sec, nsec = struct.unpack("qq", cdata[:16])
+                    # CLOCK_REALTIME of the kernel -> this process' monotonic clock
+                    now = sec + nsec * 1e-9 - (time.time() - time.monotonic())
+                    break
             can_id, length, data = struct.unpack(self.FRAME_FORMAT, raw)
             if can_id & j1939.CAN_EFF_FLAG:
                 self._inbox.append((now, can_id & 0x1FFFFFFF, data[:length]))

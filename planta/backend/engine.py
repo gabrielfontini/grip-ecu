@@ -425,6 +425,8 @@ class SimulationEngine:
             elif action == "reset":
                 self.model.reset()
                 self.history.clear()
+                # a sessão nova também zera o placar de prazo do TSC1
+                self.tsc1 = Tsc1Monitor()
                 self._alert("info", "Sessão reiniciada", "Estado dinâmico e histórico zerados.")
             elif action == "mute_can":
                 duration = float(payload.get("duration_s", 1.0))
