@@ -17,7 +17,7 @@ usava 0x18FFAA00, rejeitado pelo filtro de hardware; por isso a ECU via só os
 ```bash
 make firmware flash && ./tools/c3can_up.sh && python3 tools/can_smoke_check.py
 cd planta
-CARGA="-g 2 -I 18FEBFFE -L 8 -D FFFFFFFFFFFFFFFF"      # 500 quadros/s extras
+CARGA="-g 2 -e -I 18FEBFFE -L 8 -D FFFFFFFFFFFFFFFF"      # 500 quadros/s extras
 
 # E1 e E2 — sem slip e degrau de baixo μ (60 s cada)
 python3 run_ensaio.py --name e1_launch --scenario launch --throttle 40 --duration 60 \
@@ -33,14 +33,14 @@ python3 run_ensaio.py --name e8_carga --scenario split_mu --slip-every 5 --durat
     ../ensaios/<data>_e8_carga --frames 3000 --probe 10
 
 # E3 — sensor mudo: a planta para HRW/EEC1/EBC2 por 0,5 s a cada 5 s
-python3 run_ensaio.py --name e3_sensor_mudo --scenario wet_exit --duration 60 \
+python3 run_ensaio.py --name e3_sensor_mudo --scenario launch --throttle 40 --duration 60 \
     --mute-can-every 5 --mute-can-for 0.5 --can-interface can0 --serial-port auto --reset-ecu
 # E4 — bus-off: encostar CANH em CANL por ~1 s, 3 vezes, durante o ensaio
 python3 run_ensaio.py --name e4_bus_off --scenario launch --throttle 40 --duration 60 \
     --can-interface can0 --serial-port auto --reset-ecu
 # E5 — rajada: cangen no máximo que o C3CAN aguenta (-g 0) por 30 s
 python3 run_ensaio.py --name e5_rajada_can --scenario wet_exit --slip-every 6 --duration 60 \
-    --cangen "-g 0 -I 18FEBFFE -L 8 -D FFFFFFFFFFFFFFFF -p 10" --cangen-from 15 \
+    --cangen "-g 0 -e -I 18FEBFFE -L 8 -D FFFFFFFFFFFFFFFF -p 10" --cangen-from 15 \
     --can-interface can0 --serial-port auto --reset-ecu
 # E6 — lixo na VCP: 64 B aleatórios + quadro com CRC errado + cabeçalho inválido a cada 2 s
 python3 run_ensaio.py --name e6_lixo_vcp --scenario wet_exit --slip-every 6 --duration 60 \

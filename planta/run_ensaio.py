@@ -90,7 +90,7 @@ def main() -> None:
                              "ECU maxima (C, R, J, B) start from zero")
     parser.add_argument("--cangen", metavar="ARGS",
                         help="run `cangen <can-interface> ARGS` during the test, e.g. "
-                             "\"-g 2 -I 18FEBFFE -L 8 -D FFFFFFFFFFFFFFFF\" (EBC2 from "
+                             "\"-g 2 -e -I 18FEBFFE -L 8 -D FFFFFFFFFFFFFFFF\" (EBC2 from "
                              "SA 0xFE with 'not available' data: passes the FDCAN "
                              "filter, reaches tCanRx and is ignored)")
     parser.add_argument("--cangen-from", type=float, default=0.0,
