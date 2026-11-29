@@ -7,8 +7,10 @@
 /* M3: the per-byte interrupt path no longer goes through the HAL
  * (HAL_UART_IRQHandler -> callback -> HAL_UART_Receive_IT re-arm took up to
  * ~27 us per byte at -O0, measured by the DWT). HilUart_IrqHandler serves
- * LPUART1 straight from the registers: RXNE -> one byte into the stream
- * buffer; TXE -> next byte of the frame; TC -> notify the gatekeeper. The
+ * LPUART1 straight from the registers: RXNE -> one byte into a lock-free
+ * ring buffer; TXE -> next byte of the frame; TC -> notify the gatekeeper.
+ * The ring replaces the FreeRTOS stream buffer: tHilRx is periodic (M3) and
+ * nobody has to be woken per byte, so the RX path needs no kernel call. The
  * HAL is still used to configure the peripheral (HAL_UART_Init). FIFO mode
  * is off (BSP default), so one interrupt = one byte. */
 #define UART_RX_ERRORS (USART_ISR_ORE | USART_ISR_FE | USART_ISR_NE | USART_ISR_PE)
@@ -18,8 +20,12 @@
 typedef struct
 {
   UART_HandleTypeDef *handle;
-  StreamBufferHandle_t receive_stream;
   TaskHandle_t tx_task;
+  /* single producer (ISR) / single consumer (tHilRx): the ISR only writes
+   * rx_head, the task only writes rx_tail; 16-bit stores are atomic. */
+  uint8_t rx_ring[HIL_UART_RX_RING_SIZE];
+  volatile uint16_t rx_head;
+  volatile uint16_t rx_tail;
   uint8_t transmit_buffer[HIL_UART_TX_BUFFER_SIZE];
   volatile uint16_t tx_length;
   volatile uint16_t tx_index;
@@ -28,12 +34,26 @@ typedef struct
 
 static HilUartContext uart_driver;
 
-bool HilUart_Init(UART_HandleTypeDef *handle, StreamBufferHandle_t receive_stream)
+bool HilUart_Init(UART_HandleTypeDef *handle)
 {
   memset(&uart_driver, 0, sizeof(uart_driver));
   uart_driver.handle = handle;
-  uart_driver.receive_stream = receive_stream;
-  return (handle != NULL) && (receive_stream != NULL);
+  return handle != NULL;
+}
+
+size_t HilUart_Read(uint8_t *destination, size_t capacity)
+{
+  size_t count = 0U;
+  uint16_t tail = uart_driver.rx_tail;
+  uint16_t head = uart_driver.rx_head;
+  while ((tail != head) && (count < capacity))
+  {
+    destination[count++] = uart_driver.rx_ring[tail];
+    tail = (uint16_t)((tail + 1U) & (HIL_UART_RX_RING_SIZE - 1U));
+  }
+  __DMB();                      /* bytes read before the slots are released */
+  uart_driver.rx_tail = tail;
+  return count;
 }
 
 void HilUart_BindTxTask(TaskHandle_t task)
@@ -117,11 +137,18 @@ void HilUart_IrqHandler(void)
   if ((isr & USART_ISR_RXNE_RXFNE) != 0U)
   {
     uint8_t byte = (uint8_t)uart->RDR;
+    uint16_t head = uart_driver.rx_head;
+    uint16_t next = (uint16_t)((head + 1U) & (HIL_UART_RX_RING_SIZE - 1U));
     uart_driver.stats.rx_bytes++;
-    if (xStreamBufferSendFromISR(uart_driver.receive_stream, &byte, 1U,
-                                 &higher_priority_woken) == 0U)
+    if (next == uart_driver.rx_tail)
     {
-      uart_driver.stats.rx_dropped_bytes++;
+      uart_driver.stats.rx_dropped_bytes++;     /* ring full: byte lost */
+    }
+    else
+    {
+      uart_driver.rx_ring[head] = byte;
+      __DMB();                  /* byte stored before the head moves */
+      uart_driver.rx_head = next;
     }
   }
   if (((cr1 & USART_CR1_TXEIE_TXFNFIE) != 0U) &&

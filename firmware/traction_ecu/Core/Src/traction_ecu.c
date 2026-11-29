@@ -12,7 +12,6 @@
 #include "event_groups.h"
 #include "queue.h"
 #include "semphr.h"
-#include "stream_buffer.h"
 #include "task.h"
 #include "timers.h"
 
@@ -21,8 +20,6 @@
 #define CAN_RX_QUEUE_LENGTH       32U
 #define HIL_PLANT_QUEUE_LENGTH     4U
 #define HIL_TX_QUEUE_LENGTH        8U
-/* 230400 bit/s = 23 040 B/s; 20 ms without reading = 461 B -> 512 B. */
-#define HIL_RX_STREAM_LENGTH     512U
 
 #define ESTIMATOR_PERIOD_MS        5U
 #define CONTROL_PERIOD_MS          5U
@@ -37,7 +34,7 @@
 #define HIL_RX_PERIOD_MS          10U
 /* Upper bound on the bytes parsed per job, so C stays bounded even if the
  * line were saturated while the task was delayed. */
-#define HIL_RX_MAX_BYTES_PER_JOB  HIL_RX_STREAM_LENGTH
+#define HIL_RX_MAX_BYTES_PER_JOB  HIL_UART_RX_RING_SIZE
 /* tDiagnostics runs every 200 ms and sends ONE supervision message per job
  * (0x82, 0x83, 0x84, 0x85, 0x86, 0x89 in turn), so each goes out every
  * 1.2 s and tHilTx never has more than one 64-byte diagnostic frame ahead
@@ -146,7 +143,7 @@ typedef struct __attribute__((packed))
   uint16_t exec_max_01us[ECU_TASK_COUNT];   /* C max, 0.1 us, preemption excluded */
   uint16_t exec_avg_01us[ECU_TASK_COUNT];   /* C mean, 0.1 us */
   uint16_t response_max_us[ECU_TASK_COUNT]; /* R max from release, us */
-  uint16_t scheduler_lock_max_01us;         /* uxTaskGetSystemState */
+  uint16_t scheduler_lock_max_01us;         /* M2: uxTaskGetSystemState; 0 since M3 */
   uint16_t button_edges;                    /* B1 ISR notifications (with bounce) */
   uint16_t button_accepted;                 /* after the 100 ms debounce */
 } EcuExecPayload;
@@ -206,7 +203,6 @@ typedef struct
   QueueHandle_t hil_control_mailbox;
   QueueHandle_t hil_plant_queue;
   QueueHandle_t hil_tx_queue;
-  StreamBufferHandle_t hil_rx_stream;
   SemaphoreHandle_t state_mutex;
   EventGroupHandle_t events;
   TimerHandle_t slip_hold_timer;
@@ -314,7 +310,6 @@ bool TractionEcu_Create(FDCAN_HandleTypeDef *can_handle)
   ecu.hil_control_mailbox = xQueueCreate(1U, sizeof(EcuControlOutput));
   ecu.hil_plant_queue = xQueueCreate(HIL_PLANT_QUEUE_LENGTH, sizeof(EcuPlantState));
   ecu.hil_tx_queue = xQueueCreate(HIL_TX_QUEUE_LENGTH, sizeof(HilMessage));
-  ecu.hil_rx_stream = xStreamBufferCreate(HIL_RX_STREAM_LENGTH, 1U);
   ecu.state_mutex = xSemaphoreCreateMutex();
   ecu.events = xEventGroupCreate();
   ecu.slip_hold_timer = xTimerCreate("tmSlipHold",
@@ -324,7 +319,7 @@ bool TractionEcu_Create(FDCAN_HandleTypeDef *can_handle)
 
   if ((ecu.can_rx_queue == NULL) || (ecu.control_mailbox == NULL) ||
       (ecu.hil_control_mailbox == NULL) || (ecu.hil_plant_queue == NULL) ||
-      (ecu.hil_tx_queue == NULL) || (ecu.hil_rx_stream == NULL) ||
+      (ecu.hil_tx_queue == NULL) ||
       (ecu.state_mutex == NULL) || (ecu.events == NULL) ||
       (ecu.slip_hold_timer == NULL))
   {
@@ -366,7 +361,7 @@ bool TractionEcu_Create(FDCAN_HandleTypeDef *can_handle)
 
 bool TractionEcu_Start(UART_HandleTypeDef *hil_uart_handle)
 {
-  if (!HilUart_Init(hil_uart_handle, ecu.hil_rx_stream))
+  if (!HilUart_Init(hil_uart_handle))
   {
     ecu.panic_reason = ECU_PANIC_UART_INIT;
     return false;
@@ -939,45 +934,37 @@ static void DiagnosticsTask(void *argument)
   }
 }
 
-/* Called only by tDiagnostics; static buffers keep its stack small. */
+/* Called only by tDiagnostics.
+ * M3: per-task counters via vTaskGetInfo instead of uxTaskGetSystemState.
+ * uxTaskGetSystemState suspends the scheduler while it walks every list
+ * (0.6-0.9 ms measured at -O0), which is a blocking term B for every task.
+ * vTaskGetInfo with the state given (eRunning: not used here) and no stack
+ * scan only copies TCB fields, so nothing is suspended. The counters are
+ * read one task after the other: a few us of skew against a 1.2 s window. */
 static void build_runtime_payload(EcuRuntimePayload *payload)
 {
-  static TaskStatus_t status[RUNTIME_STATUS_CAPACITY];
   static uint32_t previous[RUNTIME_SLOTS];
   static uint32_t previous_total;
 
-  uint32_t total = 0U;
   uint32_t current[RUNTIME_SLOTS] = {0};
-  /* uxTaskGetSystemState runs with the scheduler suspended: it blocks
-   * every task, so its length is a blocking term (B) in the RTA. */
-  uint32_t lock_start = EcuDiag_CycleNow();
-  UBaseType_t count = uxTaskGetSystemState(status, RUNTIME_STATUS_CAPACITY,
-                                           &total);
-  EcuDiag_RecordSchedulerLock(EcuDiag_CycleNow() - lock_start);
-  for (UBaseType_t n = 0U; n < count; ++n)
+  TaskHandle_t handles[ECU_TASK_COUNT + 2U];
+  for (uint32_t i = 0U; i < ECU_TASK_COUNT; ++i)
   {
-    uint32_t slot = ECU_TASK_COUNT + 2U;               /* other */
-    if (strcmp(status[n].pcTaskName, "IDLE") == 0)
-    {
-      slot = ECU_TASK_COUNT;
-    }
-    else if (strcmp(status[n].pcTaskName, "Tmr Svc") == 0)
-    {
-      slot = ECU_TASK_COUNT + 1U;
-    }
-    else
-    {
-      for (uint32_t i = 0U; i < ECU_TASK_COUNT; ++i)
-      {
-        if (status[n].xHandle == ecu.tasks[i])
-        {
-          slot = i;
-          break;
-        }
-      }
-    }
-    current[slot] += status[n].ulRunTimeCounter;
+    handles[i] = ecu.tasks[i];
   }
+  handles[ECU_TASK_COUNT] = xTaskGetIdleTaskHandle();
+  handles[ECU_TASK_COUNT + 1U] = xTimerGetTimerDaemonTaskHandle();
+  uint32_t total = portGET_RUN_TIME_COUNTER_VALUE();
+  for (uint32_t slot = 0U; slot < ECU_TASK_COUNT + 2U; ++slot)
+  {
+    if (handles[slot] != NULL)
+    {
+      TaskStatus_t status;
+      vTaskGetInfo(handles[slot], &status, pdFALSE, eRunning);
+      current[slot] = status.ulRunTimeCounter;
+    }
+  }
+  UBaseType_t count = uxTaskGetNumberOfTasks();
 
   uint32_t window = total - previous_total;
   memset(payload, 0, sizeof(*payload));
@@ -1030,8 +1017,7 @@ static void HilRxTask(void *argument)
     uint32_t drained = 0U;
     size_t count;
     while ((drained < HIL_RX_MAX_BYTES_PER_JOB) &&
-           ((count = xStreamBufferReceive(ecu.hil_rx_stream, bytes,
-                                          sizeof(bytes), 0U)) > 0U))
+           ((count = HilUart_Read(bytes, sizeof(bytes))) > 0U))
     {
       drained += count;
       for (size_t i = 0U; i < count; ++i)

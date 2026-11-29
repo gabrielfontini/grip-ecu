@@ -185,6 +185,10 @@ void EcuDiag_TaskSwitchedIn(void *tag);
 void EcuDiag_TaskSwitchedOut(void *tag);
 #define traceTASK_SWITCHED_IN()  EcuDiag_TaskSwitchedIn((void *)pxCurrentTCB->pxTaskTag)
 #define traceTASK_SWITCHED_OUT() EcuDiag_TaskSwitchedOut((void *)pxCurrentTCB->pxTaskTag)
+/* M3: run-time stats per task with vTaskGetInfo (no scheduler suspension)
+ * also need the Idle and timer-service handles. */
+#define INCLUDE_xTaskGetIdleTaskHandle           1
+#define INCLUDE_xTimerGetTimerDaemonTaskHandle   1
 /* USER CODE END Defines */
 
 #endif /* FREERTOS_CONFIG_H */

@@ -4,7 +4,6 @@
 #include "stm32g4xx_hal.h"
 
 #include "FreeRTOS.h"
-#include "stream_buffer.h"
 #include "task.h"
 #include <stdbool.h>
 
@@ -13,6 +12,10 @@
  * line time that a 0x81 command can wait behind a diagnostic message
  * (tHilTx self-suspension), see docs/mudancas.md (M2). */
 #define HIL_UART_BAUD 230400U
+
+/* RX ring buffer: 230400 bit/s = 23 040 B/s; the reader (tHilRx, every
+ * 10 ms) may wait up to T + R <= 20 ms = 461 B -> 512 B (power of two). */
+#define HIL_UART_RX_RING_SIZE 512U
 
 typedef struct
 {
@@ -24,10 +27,13 @@ typedef struct
   uint32_t tx_errors;
 } HilUartStats;
 
-bool HilUart_Init(UART_HandleTypeDef *handle, StreamBufferHandle_t receive_stream);
+bool HilUart_Init(UART_HandleTypeDef *handle);
 void HilUart_BindTxTask(TaskHandle_t task);
 bool HilUart_Start(void);
 bool HilUart_Send(const uint8_t *data, uint16_t length, TickType_t timeout);
+/* Copies up to `capacity` received bytes (non-blocking); returns the count.
+ * Single consumer: only tHilRx calls it. */
+size_t HilUart_Read(uint8_t *destination, size_t capacity);
 void HilUart_GetStats(HilUartStats *stats);
 /* LPUART1_IRQHandler (stm32g4xx_it.c) calls this; the HAL IRQ path is not used. */
 void HilUart_IrqHandler(void);
