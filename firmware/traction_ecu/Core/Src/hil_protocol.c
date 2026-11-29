@@ -70,6 +70,7 @@ bool HilProtocol_ParseByte(HilParser *parser, uint8_t byte, HilMessage *message)
         if ((parser->header[0] != HIL_PROTOCOL_VERSION) ||
             (parser->header[2] > HIL_MAX_PAYLOAD))
         {
+          parser->header_errors++;
           parser->state = PARSER_SOF_1;
           break;
         }
@@ -110,9 +111,11 @@ bool HilProtocol_ParseByte(HilParser *parser, uint8_t byte, HilMessage *message)
       parser->state = (byte == HIL_SOF_1) ? PARSER_SOF_2 : PARSER_SOF_1;
       if (expected == received)
       {
+        parser->frames_ok++;
         *message = parser->message;
         return true;
       }
+      parser->crc_errors++;
       break;
     }
 

@@ -10,4 +10,16 @@ EXTRA_DEFS += -DECU_WHEEL_SOURCE_HIL=1
 BUILD ?= build_hil
 endif
 
+# make TEST=overrun: E9, deliberate deadline miss (tTractionCtrl keeps the CPU
+# for 120 ms every 2 s). Never flash it for the other tests.
+ifeq ($(TEST),overrun)
+EXTRA_DEFS += -DECU_TEST_OVERRUN=1
+BUILD ?= build_overrun
+endif
+
+# make OPT=-O2: optimised build to compare C with the -O0 (Debug) default.
+ifeq ($(OPT),-O2)
+BUILD ?= build_O2
+endif
+
 include ../stm32g431.mk

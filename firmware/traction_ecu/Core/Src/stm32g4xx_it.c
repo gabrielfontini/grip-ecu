@@ -22,6 +22,7 @@
 #include "stm32g4xx_it.h"
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "ecu_diag.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -166,11 +167,11 @@ void DebugMon_Handler(void)
 void FDCAN1_IT0_IRQHandler(void)
 {
   /* USER CODE BEGIN FDCAN1_IT0_IRQn 0 */
-
+  uint32_t isr_start = EcuDiag_CycleNow();
   /* USER CODE END FDCAN1_IT0_IRQn 0 */
   HAL_FDCAN_IRQHandler(&hfdcan1);
   /* USER CODE BEGIN FDCAN1_IT0_IRQn 1 */
-
+  EcuDiag_IsrExit(ECU_ISR_FDCAN_IT0, isr_start);
   /* USER CODE END FDCAN1_IT0_IRQn 1 */
 }
 
@@ -180,11 +181,11 @@ void FDCAN1_IT0_IRQHandler(void)
 void FDCAN1_IT1_IRQHandler(void)
 {
   /* USER CODE BEGIN FDCAN1_IT1_IRQn 0 */
-
+  uint32_t isr_start = EcuDiag_CycleNow();
   /* USER CODE END FDCAN1_IT1_IRQn 0 */
   HAL_FDCAN_IRQHandler(&hfdcan1);
   /* USER CODE BEGIN FDCAN1_IT1_IRQn 1 */
-
+  EcuDiag_IsrExit(ECU_ISR_FDCAN_IT1, isr_start);
   /* USER CODE END FDCAN1_IT1_IRQn 1 */
 }
 
@@ -194,11 +195,11 @@ void FDCAN1_IT1_IRQHandler(void)
 void EXTI15_10_IRQHandler(void)
 {
   /* USER CODE BEGIN EXTI15_10_IRQn 0 */
-
+  uint32_t isr_start = EcuDiag_CycleNow();
   /* USER CODE END EXTI15_10_IRQn 0 */
   BSP_PB_IRQHandler(BUTTON_USER);
   /* USER CODE BEGIN EXTI15_10_IRQn 1 */
-
+  EcuDiag_IsrExit(ECU_ISR_EXTI_B1, isr_start);
   /* USER CODE END EXTI15_10_IRQn 1 */
 }
 
@@ -208,11 +209,11 @@ void EXTI15_10_IRQHandler(void)
 void TIM6_DAC_IRQHandler(void)
 {
   /* USER CODE BEGIN TIM6_DAC_IRQn 0 */
-
+  uint32_t isr_start = EcuDiag_CycleNow();
   /* USER CODE END TIM6_DAC_IRQn 0 */
   HAL_TIM_IRQHandler(&htim6);
   /* USER CODE BEGIN TIM6_DAC_IRQn 1 */
-
+  EcuDiag_IsrExit(ECU_ISR_TIM6, isr_start);
   /* USER CODE END TIM6_DAC_IRQn 1 */
 }
 
@@ -223,7 +224,9 @@ void TIM6_DAC_IRQHandler(void)
   */
 void LPUART1_IRQHandler(void)
 {
+  uint32_t isr_start = EcuDiag_CycleNow();
   HAL_UART_IRQHandler(&hcom_uart[COM1]);
+  EcuDiag_IsrExit(ECU_ISR_LPUART1, isr_start);
 }
 
 /* USER CODE END 1 */

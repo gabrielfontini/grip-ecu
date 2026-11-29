@@ -29,12 +29,22 @@
 #define CAN_TX_PERIOD_MS          10U
 #define SAFETY_PERIOD_MS          20U
 #define HIL_CTRL_PERIOD_MS        10U
+/* M3 (M2 feedback): tHilRx used to block on the stream buffer with a trigger
+ * level of 1 byte, so it ran once per received byte (~3 400 jobs/s) while
+ * the RTA assumed T = 10 ms. It is now periodic: every 10 ms it drains what
+ * the LPUART ISR stored. T is exact, and the 512-byte stream buffer covers
+ * the worst gap between two drains (T + R <= 20 ms -> 461 B at 230 400). */
+#define HIL_RX_PERIOD_MS          10U
+/* Upper bound on the bytes parsed per job, so C stays bounded even if the
+ * line were saturated while the task was delayed. */
+#define HIL_RX_MAX_BYTES_PER_JOB  HIL_RX_STREAM_LENGTH
 /* tDiagnostics runs every 200 ms and sends ONE supervision message per job
- * (0x82, 0x83, 0x84, 0x85, 0x86 in turn), so each still goes out at 1 Hz
- * but tHilTx never has more than one 64-byte diagnostic frame ahead of the
- * 10 ms actuator frame (M1 RTA: tHilTx R = 24.4 ms > D with the burst). */
+ * (0x82, 0x83, 0x84, 0x85, 0x86, 0x89 in turn), so each goes out every
+ * 1.2 s and tHilTx never has more than one 64-byte diagnostic frame ahead
+ * of the 10 ms actuator frame (M1 RTA: tHilTx R = 24.4 ms > D with the
+ * burst). */
 #define DIAGNOSTICS_PERIOD_MS    200U
-#define DIAGNOSTICS_SLOTS          5U
+#define DIAGNOSTICS_SLOTS          6U
 #define STATE_MUTEX_TIMEOUT_MS     1U
 
 /* Fallback for bench work without a CAN link: wheel speeds, demand and
@@ -43,6 +53,16 @@
 #ifndef ECU_WHEEL_SOURCE_HIL
 #define ECU_WHEEL_SOURCE_HIL       0
 #endif
+
+/* E9 (deliberate deadline miss): make firmware TEST=overrun. From 10 s after
+ * boot, every 2 s tTractionCtrl keeps the CPU for 120 ms. It starves tCanTx,
+ * so the plant sees the TSC1 late (> 15 ms) and then missing (> 100 ms). */
+#ifndef ECU_TEST_OVERRUN
+#define ECU_TEST_OVERRUN           0
+#endif
+#define TEST_OVERRUN_START_MS  10000U
+#define TEST_OVERRUN_EVERY_MS   2000U
+#define TEST_OVERRUN_BURN_MS     120U
 
 #define WHEEL_DATA_TIMEOUT_MS     50U
 #define ENGINE_DATA_TIMEOUT_MS   100U
@@ -146,6 +166,23 @@ typedef struct __attribute__((packed))
 _Static_assert(sizeof(EcuCountersPayload) == 64U,
                "HIL counters payload layout changed");
 
+/* 0x89: ISR execution times (DWT, M3) and build identification. */
+typedef struct __attribute__((packed))
+{
+  uint16_t isr_max_01us[ECU_ISR_COUNT];  /* longest handler, 0.1 us */
+  uint32_t isr_count[ECU_ISR_COUNT];     /* handler entries */
+  uint16_t hil_rx_bytes_max;             /* most bytes drained by one tHilRx job */
+  uint32_t hil_rx_frames_ok;             /* tHilRx parser: valid frames */
+  uint16_t hil_rx_crc_errors;            /* tHilRx parser: CRC rejected */
+  uint16_t hil_rx_header_errors;         /* tHilRx parser: bad version/length */
+  uint8_t build_flags;                   /* bit0 optimised (-O1+), bit1 TEST=overrun,
+                                            bit2 WHEEL_SRC=hil */
+  uint8_t reserved;
+} EcuIsrPayload;
+
+_Static_assert(sizeof(EcuIsrPayload) == 42U,
+               "HIL ISR payload layout changed");
+
 typedef struct __attribute__((packed))
 {
   uint32_t window_us;
@@ -189,6 +226,10 @@ typedef struct
   uint32_t e2e_latency_us_last;
   uint32_t control_deadline_misses;
   uint32_t hil_message_losses;
+  uint32_t hil_rx_bytes_max;
+  uint32_t hil_rx_frames_ok;
+  uint32_t hil_rx_crc_errors;
+  uint32_t hil_rx_header_errors;
   uint32_t hil_sequence;
   volatile EcuPanicReason panic_reason;
 } TractionEcuContext;
@@ -502,6 +543,21 @@ static void ControlTask(void *argument)
       xEventGroupClearBits(ecu.events, ECU_EVT_TC_ACTIVE);
     }
 
+#if ECU_TEST_OVERRUN
+    {
+      /* Deliberate fault for E9 only (never in the normal build). */
+      uint32_t uptime_ms = xTaskGetTickCount() * portTICK_PERIOD_MS;
+      if ((uptime_ms >= TEST_OVERRUN_START_MS) &&
+          ((uptime_ms % TEST_OVERRUN_EVERY_MS) < CONTROL_PERIOD_MS))
+      {
+        uint32_t burn_start = EcuDiag_CycleNow();
+        while ((EcuDiag_CycleNow() - burn_start) <
+               (SystemCoreClock / 1000U) * TEST_OVERRUN_BURN_MS)
+        {
+        }
+      }
+    }
+#endif
     (void)xQueueOverwrite(ecu.control_mailbox, &ecu.last_control);
     (void)xQueueOverwrite(ecu.hil_control_mailbox, &ecu.last_control);
     HAL_GPIO_WritePin(TRACE_E2E_GPIO_Port, TRACE_E2E_Pin, GPIO_PIN_RESET);
@@ -777,6 +833,39 @@ static void send_counters(const EcuTaskMetric *metrics)
   queue_hil_message(&message);
 }
 
+static void send_isr_timing(void)
+{
+  static EcuIsrMetric isr[ECU_ISR_COUNT];
+  EcuDiag_CopyIsrMetrics(isr);
+  EcuIsrPayload payload = {0};
+  for (uint32_t i = 0U; i < ECU_ISR_COUNT; ++i)
+  {
+    payload.isr_max_01us[i] = cycles_to_01us(isr[i].max_cycles);
+    payload.isr_count[i] = isr[i].count;
+  }
+  payload.hil_rx_bytes_max = sat16(ecu.hil_rx_bytes_max);
+  payload.hil_rx_frames_ok = ecu.hil_rx_frames_ok;
+  payload.hil_rx_crc_errors = sat16(ecu.hil_rx_crc_errors);
+  payload.hil_rx_header_errors = sat16(ecu.hil_rx_header_errors);
+#if defined(__OPTIMIZE__)
+  payload.build_flags |= 0x01U;
+#endif
+#if ECU_TEST_OVERRUN
+  payload.build_flags |= 0x02U;
+#endif
+#if ECU_WHEEL_SOURCE_HIL
+  payload.build_flags |= 0x04U;
+#endif
+
+  HilMessage message = {
+    .type = HIL_MSG_ISR_TIMING,
+    .sequence = (uint8_t)(ecu.hil_sequence++ & 0xFFU),
+    .length = sizeof(payload)
+  };
+  memcpy(message.payload, &payload, sizeof(payload));
+  queue_hil_message(&message);
+}
+
 static void update_led(void)
 {
   EventBits_t bits = xEventGroupGetBits(ecu.events);
@@ -838,8 +927,11 @@ static void DiagnosticsTask(void *argument)
       case 3U:
         send_exec(metrics);
         break;
-      default:
+      case 4U:
         send_counters(metrics);
+        break;
+      default:
+        send_isr_timing();
         break;
     }
     slot = (slot + 1U) % DIAGNOSTICS_SLOTS;
@@ -924,52 +1016,74 @@ static void HilRxTask(void *argument)
   (void)argument;
   HilParser parser;
   HilProtocol_ParserInit(&parser);
-  uint8_t bytes[16];
+  uint8_t bytes[32];
+  TickType_t last_release = xTaskGetTickCount();
+  const TickType_t period = pdMS_TO_TICKS(HIL_RX_PERIOD_MS);
   for (;;)
   {
-    size_t count = xStreamBufferReceive(ecu.hil_rx_stream, bytes,
-                                        sizeof(bytes), portMAX_DELAY);
+    /* Same release tick as tHilCtrl (10 ms) but higher priority, so the
+     * plant frame is in hil_plant_queue before tHilCtrl reads it. */
+    vTaskDelayUntil(&last_release, period);
+    EcuDiag_RecordRelease(ECU_TASK_HIL_RX, HIL_RX_PERIOD_MS * 1000U,
+                          last_release);
     uint32_t start = EcuDiag_Begin(ECU_TASK_HIL_RX);
-    for (size_t i = 0U; i < count; ++i)
+    uint32_t drained = 0U;
+    size_t count;
+    while ((drained < HIL_RX_MAX_BYTES_PER_JOB) &&
+           ((count = xStreamBufferReceive(ecu.hil_rx_stream, bytes,
+                                          sizeof(bytes), 0U)) > 0U))
     {
-      HilMessage message;
-      if (HilProtocol_ParseByte(&parser, bytes[i], &message))
+      drained += count;
+      for (size_t i = 0U; i < count; ++i)
       {
-        EcuPlantState state;
-        if (HilProtocol_DecodePlantState(&message, &state))
+        HilMessage message;
+        if (!HilProtocol_ParseByte(&parser, bytes[i], &message))
         {
-#if ECU_WHEEL_SOURCE_HIL
-          /* Fallback chain: the plant frame is the wheel-speed sensor. */
-          uint32_t rx_us = EcuDiag_NowUs();
-          HAL_GPIO_WritePin(TRACE_E2E_GPIO_Port, TRACE_E2E_Pin, GPIO_PIN_SET);
-          if (state_lock(ECU_TASK_HIL_RX))
-          {
-            TickType_t now = xTaskGetTickCount();
-            ecu.vehicle.raw.vehicle_speed_mps = state.vehicle_speed_mps;
-            ecu.vehicle.raw.driven_wheel_speed_mps = state.driven_wheel_speed_mps;
-            ecu.vehicle.raw.driver_demand_pct = state.driver_demand_pct;
-            ecu.vehicle.raw.engine_torque_pct = state.engine_torque_pct;
-            ecu.vehicle.raw.sequence = state.sequence;
-            ecu.vehicle.last_wheel_tick = now;
-            ecu.vehicle.last_engine_tick = now;
-            ecu.vehicle.wheel_timestamp_us = rx_us;
-            ecu.vehicle.wheel_pending_e2e = true;
-            ecu.vehicle.wheel_valid = true;
-            ecu.vehicle.engine_valid = true;
-            state_unlock(ECU_TASK_HIL_RX);
-          }
-#endif
-          if (xQueueSend(ecu.hil_plant_queue, &state, 0U) != pdPASS)
-          {
-            EcuPlantState discarded;
-            (void)xQueueReceive(ecu.hil_plant_queue, &discarded, 0U);
-            (void)xQueueSend(ecu.hil_plant_queue, &state, 0U);
-            ecu.hil_message_losses++;
-          }
-          xEventGroupSetBits(ecu.events, ECU_EVT_HIL_ONLINE);
+          continue;
         }
+        EcuPlantState state;
+        if (!HilProtocol_DecodePlantState(&message, &state))
+        {
+          continue;
+        }
+#if ECU_WHEEL_SOURCE_HIL
+        /* Fallback chain: the plant frame is the wheel-speed sensor. */
+        uint32_t rx_us = EcuDiag_NowUs();
+        HAL_GPIO_WritePin(TRACE_E2E_GPIO_Port, TRACE_E2E_Pin, GPIO_PIN_SET);
+        if (state_lock(ECU_TASK_HIL_RX))
+        {
+          TickType_t now = xTaskGetTickCount();
+          ecu.vehicle.raw.vehicle_speed_mps = state.vehicle_speed_mps;
+          ecu.vehicle.raw.driven_wheel_speed_mps = state.driven_wheel_speed_mps;
+          ecu.vehicle.raw.driver_demand_pct = state.driver_demand_pct;
+          ecu.vehicle.raw.engine_torque_pct = state.engine_torque_pct;
+          ecu.vehicle.raw.sequence = state.sequence;
+          ecu.vehicle.last_wheel_tick = now;
+          ecu.vehicle.last_engine_tick = now;
+          ecu.vehicle.wheel_timestamp_us = rx_us;
+          ecu.vehicle.wheel_pending_e2e = true;
+          ecu.vehicle.wheel_valid = true;
+          ecu.vehicle.engine_valid = true;
+          state_unlock(ECU_TASK_HIL_RX);
+        }
+#endif
+        if (xQueueSend(ecu.hil_plant_queue, &state, 0U) != pdPASS)
+        {
+          EcuPlantState discarded;
+          (void)xQueueReceive(ecu.hil_plant_queue, &discarded, 0U);
+          (void)xQueueSend(ecu.hil_plant_queue, &state, 0U);
+          ecu.hil_message_losses++;
+        }
+        xEventGroupSetBits(ecu.events, ECU_EVT_HIL_ONLINE);
       }
     }
+    if (drained > ecu.hil_rx_bytes_max)
+    {
+      ecu.hil_rx_bytes_max = drained;
+    }
+    ecu.hil_rx_frames_ok = parser.frames_ok;
+    ecu.hil_rx_crc_errors = parser.crc_errors;
+    ecu.hil_rx_header_errors = parser.header_errors;
     EcuDiag_RecordExecution(ECU_TASK_HIL_RX, start);
   }
 }

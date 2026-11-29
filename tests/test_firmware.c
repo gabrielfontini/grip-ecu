@@ -183,6 +183,24 @@ static void test_hil_protocol(void)
     completed = HilProtocol_ParseByte(&parser, frame[i], &parsed) || completed;
   }
   assert(!completed);
+  assert(parser.crc_errors == 1U);
+  assert(parser.frames_ok == 0U);
+
+  /* E6: garbage, then a corrupted frame, then a valid one -> the parser
+   * counts the CRC error and resynchronizes on the next SOF. */
+  static const uint8_t noise[] = {0x00U, 0xA5U, 0x13U, 0xFFU, 0xA5U, 0xA5U, 0x77U};
+  for (size_t i = 0U; i < sizeof(noise); ++i)
+  {
+    (void)HilProtocol_ParseByte(&parser, noise[i], &parsed);
+  }
+  frame[frame_length - 1U] ^= 0x01U;            /* valid again */
+  completed = false;
+  for (size_t i = 0U; i < frame_length; ++i)
+  {
+    completed = HilProtocol_ParseByte(&parser, frame[i], &parsed) || completed;
+  }
+  assert(completed);
+  assert(parser.frames_ok == 1U);
 }
 
 int main(void)

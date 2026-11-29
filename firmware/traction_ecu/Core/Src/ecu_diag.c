@@ -23,6 +23,7 @@ static volatile uint32_t last_tick_us;
 static volatile TickType_t last_tick_count;
 
 static uint32_t scheduler_lock_max_cycles;
+static EcuIsrMetric isr_metrics[ECU_ISR_COUNT];
 
 void EcuDiag_InitCycleCounter(void)
 {
@@ -33,6 +34,7 @@ void EcuDiag_InitCycleCounter(void)
   memset(release_pending, 0, sizeof(release_pending));
   memset((void *)exec_total, 0, sizeof(exec_total));
   scheduler_lock_max_cycles = 0U;
+  memset(isr_metrics, 0, sizeof(isr_metrics));
 }
 
 uint32_t EcuDiag_CycleNow(void)
@@ -202,6 +204,28 @@ void EcuDiag_RecordSchedulerLock(uint32_t cycles)
 uint32_t EcuDiag_SchedulerLockMaxCycles(void)
 {
   return scheduler_lock_max_cycles;
+}
+
+/* Each slot is written only by its own ISR, which cannot nest with itself. */
+void EcuDiag_IsrExit(EcuIsrId isr, uint32_t start_cycles)
+{
+  uint32_t cycles = DWT->CYCCNT - start_cycles;
+  if (isr < ECU_ISR_COUNT)
+  {
+    isr_metrics[isr].count++;
+    if (cycles > isr_metrics[isr].max_cycles)
+    {
+      isr_metrics[isr].max_cycles = cycles;
+    }
+  }
+}
+
+void EcuDiag_CopyIsrMetrics(EcuIsrMetric destination[ECU_ISR_COUNT])
+{
+  /* Masks NVIC priorities 5..15, i.e. every measured ISR. */
+  taskENTER_CRITICAL();
+  memcpy(destination, isr_metrics, sizeof(isr_metrics));
+  taskEXIT_CRITICAL();
 }
 
 void EcuDiag_SetStackWatermark(EcuTaskId task, UBaseType_t words)

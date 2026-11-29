@@ -1,0 +1,3 @@
+Core/Src/app_freertos.c:62:6:vApplicationMallocFailedHook	0	static
+Core/Src/app_freertos.c:77:6:vApplicationStackOverflowHook	0	static
+Core/Src/app_freertos.c:91:6:vApplicationTickHook	0	static

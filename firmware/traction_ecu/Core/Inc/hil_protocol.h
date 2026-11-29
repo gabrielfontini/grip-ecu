@@ -19,7 +19,9 @@ typedef enum
   HIL_MSG_TIMING = 0x83U,
   HIL_MSG_RUNTIME = 0x84U,
   HIL_MSG_EXEC = 0x85U,
-  HIL_MSG_EXEC_COUNTERS = 0x86U
+  HIL_MSG_EXEC_COUNTERS = 0x86U,
+  /* 0x87/0x88 are reserved for the airbag extra (branch extra-airbag). */
+  HIL_MSG_ISR_TIMING = 0x89U
 } HilMessageType;
 
 typedef struct
@@ -38,6 +40,9 @@ typedef struct
   uint8_t payload_index;
   uint8_t crc_bytes[2];
   HilMessage message;
+  uint32_t frames_ok;       /* valid frames (any type) */
+  uint32_t crc_errors;      /* complete frames dropped by the CRC check */
+  uint32_t header_errors;   /* bad version or length > 64: resync on next SOF */
 } HilParser;
 
 void HilProtocol_ParserInit(HilParser *parser);

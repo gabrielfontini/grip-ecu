@@ -20,6 +20,25 @@ typedef enum
   ECU_TASK_COUNT
 } EcuTaskId;
 
+/* Interrupt handlers measured with the DWT (M3): entry -> exit of the
+ * IRQHandler in stm32g4xx_it.c, HAL dispatch included. A handler preempted
+ * by a higher NVIC priority ISR also counts that ISR's time (pessimistic). */
+typedef enum
+{
+  ECU_ISR_FDCAN_IT0 = 0,   /* RX FIFO0 + TX complete, NVIC 6 */
+  ECU_ISR_FDCAN_IT1,       /* error state / bus-off, NVIC 7 */
+  ECU_ISR_EXTI_B1,         /* EXTI15_10, B1/PC13, NVIC 5 */
+  ECU_ISR_LPUART1,         /* HIL VCP, 1 byte RX or TX, NVIC 7 */
+  ECU_ISR_TIM6,            /* HAL timebase, NVIC 15 */
+  ECU_ISR_COUNT
+} EcuIsrId;
+
+typedef struct
+{
+  uint32_t max_cycles;
+  uint32_t count;
+} EcuIsrMetric;
+
 /* Per-task measurements. All "cycles" are DWT->CYCCNT at SystemCoreClock.
  *
  *   span   start of the job -> end of the job (includes preemption by
@@ -80,6 +99,11 @@ void EcuDiag_SetStackWatermark(EcuTaskId task, UBaseType_t words);
 void EcuDiag_CopyMetrics(EcuTaskMetric destination[ECU_TASK_COUNT]);
 uint32_t EcuDiag_NowUs(void);
 uint32_t EcuDiag_CyclesToUs(uint32_t cycles);
+
+/* ISR timing: `uint32_t t0 = EcuDiag_CycleNow();` at the top of the
+ * IRQHandler and EcuDiag_IsrExit(id, t0) at the bottom. */
+void EcuDiag_IsrExit(EcuIsrId isr, uint32_t start_cycles);
+void EcuDiag_CopyIsrMetrics(EcuIsrMetric destination[ECU_ISR_COUNT]);
 
 /* Trace hooks (FreeRTOSConfig.h) and tick hook. */
 void EcuDiag_TaskSwitchedIn(void *tag);

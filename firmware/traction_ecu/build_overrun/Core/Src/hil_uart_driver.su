@@ -1,0 +1,8 @@
+Core/Src/hil_uart_driver.c:19:6:HilUart_Init	16	static
+Core/Src/hil_uart_driver.c:27:6:HilUart_BindTxTask	16	static
+Core/Src/hil_uart_driver.c:32:6:HilUart_Start	8	static
+Core/Src/hil_uart_driver.c:52:6:HilUart_Send	24	static
+Core/Src/hil_uart_driver.c:78:6:HilUart_GetStats	16	static
+Core/Src/hil_uart_driver.c:85:6:HAL_UART_RxCpltCallback	24	static,ignoring_inline_asm
+Core/Src/hil_uart_driver.c:104:6:HAL_UART_TxCpltCallback	24	static,ignoring_inline_asm
+Core/Src/hil_uart_driver.c:114:6:HAL_UART_ErrorCallback	16	static
