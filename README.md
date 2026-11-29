@@ -44,14 +44,16 @@ de RX, porque nem o ESP32-C3 nem a NUCLEO devem receber 5 V.
 
 ```text
  NUCLEO-G431RB         SN65HVD251 (5 V)                               SN65HVD251 (5 V)      C3CAN (ESP32-C3)
- PA12 FDCAN1_TX ─────► 1 D                                            D 1 ◄───── GPIO4 TWAI_TX
- PA11 FDCAN1_RX ◄─┬─1k─ 4 R      7 CANH ────── par trançado ────── CANH 7      R 4 ─1k─┬─► GPIO6 TWAI_RX
+ PA12 FDCAN1_TX ─────► 1 D                                            D 1 ◄───── GPIO7 TWAI_TX
+ PA11 FDCAN1_RX ◄─┬─1k─ 4 R      7 CANH ────── par trançado ────── CANH 7      R 4 ─1k─┬─► GPIO10 TWAI_RX
                   2k              6 CANL ──────────────────────────── CANL 6              2k
                   ┴ GND           8 Rs ─ GND                     GND ─ Rs 8               ┴ GND
  5V (CN6) ─────────── 3 VCC + 100 nF            120 Ω       120 Ω            VCC 3 ─── 5V da placa do ESP
  GND ──────────────── 2 GND ─────────────────── GND comum ──────────────── GND 2 ─── GND      USB ─► PC
 ```
 
+- C3CAN: TX no **GPIO7** e RX no **GPIO10** desde 29/11 (os GPIO4/GPIO6 do
+  ESP32-C3 pararam de funcionar; ver `docs/mudancas.md`).
 - Terminação de 120 Ω nas **duas** pontas: com tudo desligado, CANH–CANL ≈ 60 Ω.
 - Rs (pino 8) no GND = modo de alta velocidade; acima de ~0,75·VCC o chip entra
   em standby e para de transmitir.

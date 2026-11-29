@@ -89,7 +89,22 @@ professor (`docs/Projeto_SE2_Planilha_RTA.xlsx`), recalcula no LibreOffice e
 grava a captura em PDF. Ela tem 15 linhas e não tem S nem J: as ISRs vão
 agrupadas em 5 linhas, e o S das gatekeepers entra no B da própria tarefa.
 
-### 8. Rastreabilidade e modelo
+### 8. C3CAN: TWAI nos GPIO7 (TX) e GPIO10 (RX)
+
+- **Problema (29/11):** o barramento não funcionava. A ECU transmitia sem ACK
+  (TEC = 128), e o C3CAN não recebia nada. O SLCAN respondia `F00` mesmo
+  depois de 30 transmissões sem ACK, então o TWAI nunca chegou a transmitir.
+- **Diagnóstico:** com o osciloscópio, níveis do barramento corretos
+  (dominante CANH 3,70 V / CANL 1,37 V; recessivo 2,42 V) e sinal limpo a
+  500 kbit/s (bit de 2,0 µs) no pino do RX do ESP. Com o pino D do VP251 do ESP
+  ligado ao GND, a NUCLEO passou a ver o barramento (REC 122), então o driver
+  do transceiver estava bom. O firmware do C3CAN conferia byte a byte com o
+  binário. Sobrou o ESP32-C3: GPIO4/GPIO6 danificados (o GPIO6 recebeu o RX de
+  5 V do MCP2551 antes do M2).
+- **Correção:** firmware do C3CAN recompilado com TX no GPIO7 e RX no GPIO10;
+  o teste de fumaça passou 4/4.
+
+### 9. Rastreabilidade e modelo
 
 `docs/rastreabilidade.md` refeita no formato do apêndice A do modelo de
 relatório (requisito → modelo → código → ensaio → medição), sem pendências.
