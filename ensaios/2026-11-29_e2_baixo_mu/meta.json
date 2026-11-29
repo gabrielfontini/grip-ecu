@@ -1,0 +1,30 @@
+{
+ "name": "e2_baixo_mu",
+ "started": "2026-11-29T17:47:56",
+ "args": {
+  "name": "e2_baixo_mu",
+  "scenario": "wet_exit",
+  "profile": "formula",
+  "duration": 60.0,
+  "throttle": null,
+  "slip_every": 6.0,
+  "can_interface": "can0",
+  "serial_port": "/dev/serial/by-id/usb-STMicroelectronics_STLINK-V3_004300323532510831333430-if02",
+  "actuator": "can",
+  "reset_ecu": true,
+  "cangen": null,
+  "cangen_from": 0.0,
+  "mute_can_every": 0.0,
+  "mute_can_for": 0.5,
+  "garbage_every": 0.0,
+  "garbage_bytes": 64,
+  "note": "M3 E2: degrau de baixo mu",
+  "out": "/home/fonfon/Documents/EEL/8/Embedded2/projeto/ensaios"
+ },
+ "link": "can",
+ "git": {
+  "commit": "7e0306c59ee372ffa820e50de0a6bb22e9c5e2ed",
+  "describe": "m2-22-g7e0306c-dirty",
+  "dirty": true
+ }
+}

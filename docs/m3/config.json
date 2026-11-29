@@ -3,11 +3,17 @@
  "video": "",
  "margem": 1.2,
  "ensaios": {
-  "E8": "ensaios/2026-11-24_e8_carga",
-  "E2": "ensaios/2026-11-24_e2_baixo_mu",
-  "E1": "ensaios/2026-11-24_e1_launch",
-  "E7": "ensaios/2026-11-24_e7_b1",
+  "E8": "ensaios/2026-11-29_e8_carga",
+  "E1": "ensaios/2026-11-29_e1_launch",
+  "E2": "ensaios/2026-11-29_e2_baixo_mu",
+  "E3": "ensaios/2026-11-29_e3_sensor_mudo",
+  "E4": "ensaios/2026-11-29_e4_bus_off",
+  "E5": "ensaios/2026-11-29_e5_rajada_can",
+  "E6": "ensaios/2026-11-29_e6_lixo_vcp",
+  "E9": "ensaios/2026-11-29_e9_prazo_perdido",
+  "E8_O2": "ensaios/2026-11-29_e8_carga_O2",
   "E8_M2": "ensaios/2026-11-24_e8_carga"
  },
- "declaracao_ia": "Usei o assistente Claude (Anthropic), pelo Claude Code, como apoio em: revisão do firmware; escrita da instrumentação de medição (ecu_diag.c, mensagens 0x85/0x86); executor de ensaios (run_ensaio.py); scripts de análise (medicoes.py, rta.py, tests/test_rta.py); gerador deste documento; e no diagnóstico da camada física CAN na bancada (roteiro de medições com multímetro e SWD). A montagem, os ensaios, as medições e as decisões de projeto (VCP a 230 400 bit/s, Tmr Svc soft, troca de transceivers) são minhas; conferi o código antes de cada commit e sei explicar cada trecho na arguição."
+ "declaracao_ia": "Usei o assistente Claude (Anthropic), pelo Claude Code, como apoio em: revisão do firmware; escrita da instrumentação de medição (ecu_diag.c, mensagens 0x85, 0x86 e 0x89); reescrita do driver da UART do HIL e da tHilRx periódica; executor de ensaios (run_ensaio.py) e injeção de falhas; scripts de análise (medicoes.py, rta.py, planilha_oficial.py, osc_medir.py); gerador deste documento a partir do modelo; e no diagnóstico da bancada (camada física CAN com osciloscópio e multímetro). A montagem, os ensaios, as medições e as decisões de projeto (tHilRx periódica, UART por registradores, run-time stats sem suspender o escalonador, troca de pinos do C3CAN) são minhas; conferi o código antes de cada commit e sei explicar cada trecho na arguição.",
+ "camada_fisica": "ensaios/2026-11-29_e0_camada_fisica"
 }

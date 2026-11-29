@@ -165,6 +165,7 @@ def system_table(run: dict) -> dict:
         "can_tx_frames": diag.get("can_tx_frames"), "can_tx_timeouts": diag.get("can_tx_timeouts"),
         "can_tec": timing.get("can_tec"), "can_rec": timing.get("can_rec"),
         "can_bus_off_events": timing.get("can_bus_off_events"),
+        "can_bus_off_recoveries": timing.get("can_bus_off_recoveries"),
         "hil_message_losses": diag.get("hil_message_losses"),
         "hil_uart_dropped_bytes": diag.get("hil_uart_dropped_bytes"),
         "hil_uart_tx_timeouts": diag.get("hil_uart_tx_timeouts"),

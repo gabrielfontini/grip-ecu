@@ -353,6 +353,17 @@ def build(cfg: dict, R: dict[str, dict], tmp: Path) -> None:
            "Hantek 6074BE mede os pinos de trace PB10 (ISR FDCAN), PB5 (tTractionCtrl) e PA8 (fim a fim) com "
            "estatística de milhares de quadros (`tools/osc_medir.py`). Cada ensaio grava o commit do "
            "firmware em `meta.json`.")
+    phys = ROOT / cfg.get("camada_fisica", "")
+    if (phys / "osc_can.svg").exists():
+        o = json.loads((phys / "osciloscopio.json").read_text(encoding="utf-8"))
+        w.para("**Camada física (E0).** Antes dos ensaios, o teste de fumaça (`can_smoke_test` + "
+               "`tools/can_smoke_check.py`) passou 4/4. No osciloscópio, o barramento tem dominante com CANH "
+               f"{n(o['dominante']['CANH_V'], 2)} V e CANL {n(o['dominante']['CANL_V'], 2)} V (diferencial "
+               f"{n(o['dominante']['diferencial_V'], 2)} V), recessivo em {n(o['recessivo']['CANH_V'], 2)} V e bit "
+               "de 2 µs (Fig. 3). Essa captura foi feita no diagnóstico de uma falha do adaptador: os GPIO4/GPIO6 "
+               "do ESP32-C3 pararam de funcionar e o TWAI foi movido para os GPIO7/GPIO10.")
+        w.figure(svg_png(phys / "osc_can.svg", tmp, 1800), COL_W,
+                 "CANH e CANL no osciloscópio (Hantek 6074BE), 500 kbit/s.")
     w.table(["Ensaio", "Como", "Resultado"], ensaio_rows(R), [1.3, 2.9, 3.7],
             "Ensaios do M3 (pastas em `ensaios/`).", size=7)
     scope = (e8 or {}).get("scope") or {}
@@ -381,11 +392,13 @@ def build(cfg: dict, R: dict[str, dict], tmp: Path) -> None:
                  "faixas amarelas = controle ativo.")
         w.columns(two_col, 1)
     w.para("**Discrepâncias.** (1) R medido ≪ R analítico: a RTA soma o pior caso de cada termo ao mesmo "
-           "tempo (instante crítico, B inteiro, margem de 20 %), o que quase nunca coincide na bancada. O B "
-           "vem do `uxTaskGetSystemState`, que roda uma vez a cada 1,2 s; a chance de pegar uma liberação "
-           "de 5 ms no meio é pequena. (2) A tHilTx tem o R medido mais próximo do analítico, porque o S "
-           "dela (tempo de linha) acontece de fato a cada mensagem de diagnóstico. (3) O C do DWT inclui as "
-           "ISRs que caem dentro do job, o que explica máximos isolados acima da média.")
+           "tempo (instante crítico com todas as tarefas e ISRs liberadas juntas, B inteiro, margem de 20 % e o "
+           "RX da UART com a linha saturada), o que não acontece na bancada, onde a VCP leva ~36 B a cada 10 ms. "
+           "(2) A tHilTx tem o R medido mais próximo do analítico, porque o S dela (tempo de linha) acontece de "
+           "fato a cada mensagem de diagnóstico. (3) O C do DWT de uma tarefa inclui as ISRs que caem dentro "
+           "do job, o que explica máximos isolados bem acima da média. (4) No M2 o B medido (0,9 ms) vinha do "
+           "escalonador suspenso pelas run-time stats; com `vTaskGetInfo` ele virou a seção do mutex, e o R "
+           "analítico de todas as tarefas caiu ~0,8 ms.")
     w.para(overheat_text(R))
     w.para(misc_text(R))
 
@@ -491,11 +504,12 @@ def ensaio_rows(R: dict[str, dict]) -> list[list[str]]:
     if "E4" in R:
         s = sys_("E4")
         rows.append(["E4", "CANH–CANL em curto por ~1 s, várias vezes",
-                     f"{n(s.get('can_bus_off_events'))} bus-off, {n(R['E4']['tasks'] and R['E4']['system'].get('can_bus_off_events'))} "
-                     f"recuperações; TEC/REC finais {n(s.get('can_tec'))}/{n(s.get('can_rec'))}"])
+                     f"{n(s.get('can_bus_off_events'))} bus-off, {n(s.get('can_bus_off_recoveries'))} "
+                     f"recuperações (religa após 100 ms); TEC/REC finais {n(s.get('can_tec'))}/{n(s.get('can_rec'))}; "
+                     f"planta sem TSC1 por {n(s.get('plant', {}).get('ecu_command', {}).get('max_interval_ms'), 0)} ms"])
     if "E5" in R:
         s = sys_("E5")
-        rows.append(["E5", "`cangen` no máximo do adaptador (EBC2, origem 0xFE)",
+        rows.append(["E5", "`cangen` a 1 000 quadros/s (EBC2, origem 0xFE); a ~3 000/s o próprio C3CAN saturava",
                      f"{n(s.get('can_rx_frames'))} quadros recebidos, {n(s.get('can_rx_losses'))} perdas; "
                      f"R tCanRx máx {n(task(R['E5'], 'tCanRx').get('R_max_us'))} µs"])
     if "E6" in R:

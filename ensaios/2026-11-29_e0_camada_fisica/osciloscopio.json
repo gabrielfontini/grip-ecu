@@ -1,0 +1,16 @@
+{
+ "instrumento": "Hantek 6074BE, pontas 1×, CH2 = CANH (pino 7), CH1 = CANL (pino 6) do SN65HVD251, GND na NUCLEO",
+ "taxa_MSa_s": 50.0,
+ "dominante": {
+  "CANH_V": 3.71,
+  "CANL_V": 1.38,
+  "diferencial_V": 2.34
+ },
+ "recessivo": {
+  "CANH_V": 2.43,
+  "CANL_V": 2.44
+ },
+ "bit_us": 2.0,
+ "bitrate_kbit_s": 500,
+ "nota": "capturado em 29/11 durante o diagnóstico do C3CAN (ECU retransmitindo sem ACK); níveis dentro da ISO 11898-2"
+}

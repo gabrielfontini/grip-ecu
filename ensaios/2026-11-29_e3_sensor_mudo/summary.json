@@ -1,0 +1,394 @@
+{
+ "link": "can",
+ "duration_s": 60.12,
+ "plant_elapsed_s": 60.1,
+ "ecu_command": {
+  "received": 6011,
+  "late": 0,
+  "timeouts": 0,
+  "age_max_ms": 11.697661015205085,
+  "max_interval_ms": 12.279908056370914,
+  "age_at_end_ms": 14.711790019646287
+ },
+ "hil_round_trip": {
+  "count": 0
+ },
+ "hil": {
+  "rx_frames": 6486,
+  "tx_frames": 6010,
+  "actuator_frames": 6178,
+  "crc_errors": 0,
+  "length_errors": 0
+ },
+ "can": {
+  "rx": 6019,
+  "tx": 6612,
+  "loss": 0,
+  "frame_counts": {
+   "TSC1": 6011,
+   "HRW": 2733,
+   "EEC1": 2733,
+   "EBC2": 553,
+   "TC STAT": 601
+  }
+ },
+ "faults": [
+  {
+   "test": "E3 sensor loss",
+   "t_s": 5.034,
+   "duration_s": 0.5,
+   "zero_limit_after_ms": 58.2,
+   "zero_limit_after_mute_ms": 50.3
+  },
+  {
+   "test": "E3 sensor loss",
+   "t_s": 10.042,
+   "duration_s": 0.5,
+   "zero_limit_after_ms": 58.5,
+   "zero_limit_after_mute_ms": 52.4
+  },
+  {
+   "test": "E3 sensor loss",
+   "t_s": 15.05,
+   "duration_s": 0.5,
+   "zero_limit_after_ms": 58.5,
+   "zero_limit_after_mute_ms": 54.4
+  },
+  {
+   "test": "E3 sensor loss",
+   "t_s": 20.058,
+   "duration_s": 0.5,
+   "zero_limit_after_ms": 66.2,
+   "zero_limit_after_mute_ms": 46.2
+  },
+  {
+   "test": "E3 sensor loss",
+   "t_s": 25.067,
+   "duration_s": 0.5,
+   "zero_limit_after_ms": 58.9,
+   "zero_limit_after_mute_ms": 57.9
+  },
+  {
+   "test": "E3 sensor loss",
+   "t_s": 30.074,
+   "duration_s": 0.5,
+   "zero_limit_after_ms": 59.0,
+   "zero_limit_after_mute_ms": 41.5
+  },
+  {
+   "test": "E3 sensor loss",
+   "t_s": 35.081,
+   "duration_s": 0.5,
+   "zero_limit_after_ms": 59.5,
+   "zero_limit_after_mute_ms": 54.1
+  },
+  {
+   "test": "E3 sensor loss",
+   "t_s": 40.089,
+   "duration_s": 0.5,
+   "zero_limit_after_ms": 59.7,
+   "zero_limit_after_mute_ms": 56.5
+  },
+  {
+   "test": "E3 sensor loss",
+   "t_s": 45.097,
+   "duration_s": 0.5,
+   "zero_limit_after_ms": 59.9,
+   "zero_limit_after_mute_ms": 58.7
+  },
+  {
+   "test": "E3 sensor loss",
+   "t_s": 50.105,
+   "duration_s": 0.5,
+   "zero_limit_after_ms": 60.4,
+   "zero_limit_after_mute_ms": 41.9
+  },
+  {
+   "test": "E3 sensor loss",
+   "t_s": 55.114,
+   "duration_s": 0.5,
+   "zero_limit_after_ms": 63.1,
+   "zero_limit_after_mute_ms": 43.1
+  }
+ ],
+ "hil_garbage": {
+  "bytes": 0,
+  "bursts": 0
+ },
+ "plant": {
+  "overheat_events": 0,
+  "final_speed_kph": 292.6
+ },
+ "ecu_last": {
+  "diagnostics": {
+   "uptime_ms": 61400,
+   "system_flags": 3,
+   "free_heap_bytes": 5632,
+   "minimum_free_heap_bytes": 5000,
+   "can_rx_frames": 5992,
+   "can_rx_losses": 0,
+   "can_tx_frames": 6754,
+   "can_tx_timeouts": 0,
+   "button_latency_us_max": 0,
+   "control_wcet_us": 40,
+   "estimator_wcet_us": 11,
+   "stack_high_water": [
+    110,
+    122,
+    161,
+    108,
+    141,
+    136,
+    148,
+    98,
+    102
+   ],
+   "hil_message_losses": 0,
+   "hil_uart_dropped_bytes": 0,
+   "hil_uart_tx_timeouts": 0,
+   "received_at": 271172.402640966
+  },
+  "timing": {
+   "tasks": [
+    {
+     "name": "tCanRx",
+     "wcet_us": 23,
+     "jitter_us": 0
+    },
+    {
+     "name": "tEstimator",
+     "wcet_us": 11,
+     "jitter_us": 31
+    },
+    {
+     "name": "tTractionCtrl",
+     "wcet_us": 40,
+     "jitter_us": 30
+    },
+    {
+     "name": "tCanTx",
+     "wcet_us": 22,
+     "jitter_us": 36
+    },
+    {
+     "name": "tSafety",
+     "wcet_us": 11,
+     "jitter_us": 0
+    },
+    {
+     "name": "tDiagnostics",
+     "wcet_us": 542,
+     "jitter_us": 122
+    },
+    {
+     "name": "tHilRx",
+     "wcet_us": 85,
+     "jitter_us": 47
+    },
+    {
+     "name": "tHilCtrl",
+     "wcet_us": 35,
+     "jitter_us": 102
+    },
+    {
+     "name": "tHilTx",
+     "wcet_us": 3311,
+     "jitter_us": 0
+    }
+   ],
+   "e2e_latency_us_max": 4214,
+   "e2e_latency_us_last": 4029,
+   "can_bus_off_events": 0,
+   "can_bus_off_recoveries": 0,
+   "can_tec": 0,
+   "can_rec": 0,
+   "can_last_error_code": 0,
+   "can_error_passive": false,
+   "can_bus_off": false,
+   "control_activations": 12320,
+   "control_deadline_misses": 0,
+   "received_at": 271172.602566774
+  },
+  "runtime": {
+   "window_us": 1199999,
+   "task_cpu_pct": {
+    "tCanRx": 0.4,
+    "tEstimator": 0.4,
+    "tTractionCtrl": 0.7,
+    "tCanTx": 0.2,
+    "tSafety": 0.1,
+    "tDiagnostics": 0.0,
+    "tHilRx": 0.9,
+    "tHilCtrl": 0.4,
+    "tHilTx": 0.8
+   },
+   "idle_pct": 95.5,
+   "timer_task_pct": 0.0,
+   "other_pct": 0.0,
+   "cpu_load_pct": 4.5,
+   "kernel_task_count": 11,
+   "received_at": 271171.601063538
+  },
+  "exec": {
+   "tasks": [
+    {
+     "name": "tCanRx",
+     "exec_max_us": 24.6,
+     "exec_avg_us": 15.8,
+     "response_max_us": 45
+    },
+    {
+     "name": "tEstimator",
+     "exec_max_us": 12.8,
+     "exec_avg_us": 9.6,
+     "response_max_us": 40
+    },
+    {
+     "name": "tTractionCtrl",
+     "exec_max_us": 41.6,
+     "exec_avg_us": 26.5,
+     "response_max_us": 90
+    },
+    {
+     "name": "tCanTx",
+     "exec_max_us": 23.8,
+     "exec_avg_us": 14.0,
+     "response_max_us": 127
+    },
+    {
+     "name": "tSafety",
+     "exec_max_us": 12.9,
+     "exec_avg_us": 11.5,
+     "response_max_us": 15
+    },
+    {
+     "name": "tDiagnostics",
+     "exec_max_us": 543.3,
+     "exec_avg_us": 136.1,
+     "response_max_us": 835
+    },
+    {
+     "name": "tHilRx",
+     "exec_max_us": 86.9,
+     "exec_avg_us": 80.5,
+     "response_max_us": 226
+    },
+    {
+     "name": "tHilCtrl",
+     "exec_max_us": 37.1,
+     "exec_avg_us": 35.5,
+     "response_max_us": 271
+    },
+    {
+     "name": "tHilTx",
+     "exec_max_us": 151.3,
+     "exec_avg_us": 56.8,
+     "response_max_us": 3317
+    }
+   ],
+   "scheduler_lock_max_us": 0.0,
+   "button_edges": 0,
+   "button_accepted": 0,
+   "received_at": 271171.802334565
+  },
+  "counters": {
+   "tasks": [
+    {
+     "name": "tCanRx",
+     "activations": 5948,
+     "mutex_hold_max_us": 7.8,
+     "mutex_wait_max_us": 11
+    },
+    {
+     "name": "tEstimator",
+     "activations": 12200,
+     "mutex_hold_max_us": 3.9,
+     "mutex_wait_max_us": 5
+    },
+    {
+     "name": "tTractionCtrl",
+     "activations": 12200,
+     "mutex_hold_max_us": 3.6,
+     "mutex_wait_max_us": 5
+    },
+    {
+     "name": "tCanTx",
+     "activations": 6100,
+     "mutex_hold_max_us": 0.0,
+     "mutex_wait_max_us": 0
+    },
+    {
+     "name": "tSafety",
+     "activations": 3050,
+     "mutex_hold_max_us": 1.1,
+     "mutex_wait_max_us": 2
+    },
+    {
+     "name": "tDiagnostics",
+     "activations": 304,
+     "mutex_hold_max_us": 0.0,
+     "mutex_wait_max_us": 0
+    },
+    {
+     "name": "tHilRx",
+     "activations": 6100,
+     "mutex_hold_max_us": 0.0,
+     "mutex_wait_max_us": 0
+    },
+    {
+     "name": "tHilCtrl",
+     "activations": 6100,
+     "mutex_hold_max_us": 0.9,
+     "mutex_wait_max_us": 2
+    },
+    {
+     "name": "tHilTx",
+     "activations": 6403,
+     "mutex_hold_max_us": 0.0,
+     "mutex_wait_max_us": 0
+    }
+   ],
+   "mutex_timeouts": 0,
+   "received_at": 271172.002579872
+  },
+  "isr": {
+   "isrs": [
+    {
+     "name": "FDCAN1_IT0",
+     "max_us": 17.0,
+     "count": 12700
+    },
+    {
+     "name": "FDCAN1_IT1",
+     "max_us": 0.0,
+     "count": 0
+    },
+    {
+     "name": "EXTI15_10 (B1)",
+     "max_us": 0.0,
+     "count": 0
+    },
+    {
+     "name": "LPUART1",
+     "max_us": 5.3,
+     "count": 410880
+    },
+    {
+     "name": "TIM6",
+     "max_us": 4.6,
+     "count": 61201
+    }
+   ],
+   "hil_rx_bytes_max": 36,
+   "hil_rx_frames_ok": 5967,
+   "hil_rx_crc_errors": 0,
+   "hil_rx_header_errors": 0,
+   "build": {
+    "optimised": false,
+    "test_overrun": false,
+    "wheel_src_hil": false
+   },
+   "received_at": 271172.201572932
+  }
+ }
+}

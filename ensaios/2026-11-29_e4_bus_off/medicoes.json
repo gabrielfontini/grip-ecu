@@ -214,6 +214,7 @@
   "can_tec": 0,
   "can_rec": 0,
   "can_bus_off_events": 3,
+  "can_bus_off_recoveries": 3,
   "hil_message_losses": 0,
   "hil_uart_dropped_bytes": 0,
   "hil_uart_tx_timeouts": 0,
