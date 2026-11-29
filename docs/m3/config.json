@@ -1,0 +1,13 @@
+{
+ "data": "01/12/2026",
+ "video": "",
+ "margem": 1.2,
+ "ensaios": {
+  "E8": "ensaios/2026-11-24_e8_carga",
+  "E2": "ensaios/2026-11-24_e2_baixo_mu",
+  "E1": "ensaios/2026-11-24_e1_launch",
+  "E7": "ensaios/2026-11-24_e7_b1",
+  "E8_M2": "ensaios/2026-11-24_e8_carga"
+ },
+ "declaracao_ia": "Usei o assistente Claude (Anthropic), pelo Claude Code, como apoio em: revisão do firmware; escrita da instrumentação de medição (ecu_diag.c, mensagens 0x85/0x86); executor de ensaios (run_ensaio.py); scripts de análise (medicoes.py, rta.py, tests/test_rta.py); gerador deste documento; e no diagnóstico da camada física CAN na bancada (roteiro de medições com multímetro e SWD). A montagem, os ensaios, as medições e as decisões de projeto (VCP a 230 400 bit/s, Tmr Svc soft, troca de transceivers) são minhas; conferi o código antes de cada commit e sei explicar cada trecho na arguição."
+}

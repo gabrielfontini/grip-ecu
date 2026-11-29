@@ -309,7 +309,10 @@ def rta_measured(tasks: list[dict], system: dict, margin: float) -> dict:
                      "ok": it.R <= it.D and (m.get("R_max_us") is None
                                              or m["R_max_us"] <= it.R)})
     u = sum(i.C / i.T for i in items)
-    return {"items": items, "rows": rows, "margin": margin, "u_total": u,
+    isr_rows = [{"name": i.name, "nvic": i.prio, "T_us": i.T, "C_us": i.C, "basis": i.basis}
+                for i in items if i.kind == "ISR"]
+    return {"items": items, "rows": rows, "isr_rows": isr_rows, "margin": margin,
+            "u_total": u, "u_isr": sum(i.C / i.T for i in items if i.kind == "ISR"),
             "chain": rta.chain(items)}
 
 
