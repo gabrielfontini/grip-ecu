@@ -29,7 +29,7 @@
 <line x1="240.0" y1="172.0" x2="430.0" y2="172.0" stroke="#334155" stroke-width="0.8"/>
 <text x="335.0" y="184.0" font-size="9" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">parts</text>
 <text x="246.0" y="196.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">mcu : ESP32-C3 (TWAI)</text>
-<text x="246.0" y="208.5" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">xcvr : MCP2551</text>
+<text x="246.0" y="208.5" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">xcvr : SN65HVD251 (5 V)</text>
 <line x1="240.0" y1="217.0" x2="430.0" y2="217.0" stroke="#334155" stroke-width="0.8"/>
 <text x="335.0" y="229.0" font-size="9" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">values</text>
 <text x="246.0" y="241.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">SLCAN, S6 = 500 kbit/s</text>
@@ -47,10 +47,11 @@
 <text x="725.0" y="164.0" font-size="12" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Transceiver</text>
 <line x1="640.0" y1="172.0" x2="810.0" y2="172.0" stroke="#334155" stroke-width="0.8"/>
 <text x="725.0" y="184.0" font-size="9" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">parts</text>
-<text x="646.0" y="196.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">SN65HVD230 (3,3 V)</text>
+<text x="646.0" y="196.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">SN65HVD251 (5 V)</text>
 <line x1="640.0" y1="204.5" x2="810.0" y2="204.5" stroke="#334155" stroke-width="0.8"/>
 <text x="725.0" y="216.5" font-size="9" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">values</text>
-<text x="646.0" y="228.5" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">CTX/CRX ↔ CANH/CANL</text>
+<text x="646.0" y="228.5" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">R → divisor 1k/2k → PA11</text>
+<text x="646.0" y="241.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">D ← PA12 (3,3 V TTL)</text>
 <line x1="725.0" y1="112.0" x2="725.0" y2="136.0" stroke="#334155" stroke-width="1.2"/>
 <rect x="830.0" y="136.0" width="270.0" height="180.0" rx="2" fill="#eef7ee" stroke="#334155" stroke-width="1.2"/>
 <text x="965.0" y="150.0" font-size="10" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«block»</text>
@@ -125,7 +126,7 @@
 <text x="715.0" y="538.0" font-size="9" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">operations</text>
 <text x="646.0" y="550.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">ParseByte (estados)</text>
 <text x="646.0" y="562.5" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Crc16 CCITT</text>
-<text x="646.0" y="575.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Make* mensagens</text>
+<text x="646.0" y="575.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">contadores CRC/cabeç.</text>
 <line x1="715.0" y1="466.0" x2="715.0" y2="490.0" stroke="#334155" stroke-width="1.2"/>
 <rect x="798.0" y="490.0" width="150.0" height="108.0" rx="2" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
 <text x="873.0" y="504.0" font-size="10" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«block»</text>
@@ -134,7 +135,7 @@
 <text x="873.0" y="538.0" font-size="9" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">operations</text>
 <text x="804.0" y="550.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">RecordRelease (jitter)</text>
 <text x="804.0" y="562.5" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">RecordExecution (DWT)</text>
-<text x="804.0" y="575.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">NowUs (TIM2)</text>
+<text x="804.0" y="575.0" font-size="10" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">IsrExit (DWT, M3)</text>
 <line x1="873.0" y1="466.0" x2="873.0" y2="490.0" stroke="#334155" stroke-width="1.2"/>
 <rect x="956.0" y="490.0" width="150.0" height="108.0" rx="2" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
 <text x="1031.0" y="504.0" font-size="10" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">«block»</text>

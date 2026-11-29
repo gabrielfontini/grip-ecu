@@ -33,7 +33,7 @@
 <text x="460.0" y="209.0" font-size="10" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">CAN</text>
 <rect x="540.0" y="180.0" width="110.0" height="60.0" rx="2" fill="#eef7ee" stroke="#334155" stroke-width="1.2"/>
 <text x="595.0" y="194.0" font-size="10.5" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">xcvr :</text>
-<text x="595.0" y="207.1" font-size="10.5" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">SN65HVD230</text>
+<text x="595.0" y="207.1" font-size="10.5" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">SN65HVD251</text>
 <rect x="690.0" y="44.0" width="410.0" height="420.0" rx="3" fill="#eef7ee" stroke="#334155" stroke-width="1.2"/>
 <text x="895.0" y="62.0" font-size="11" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">nucleo : NUCLEO-G431RB</text>
 <rect x="850.0" y="190.0" width="120.0" height="40.0" rx="2" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
@@ -104,9 +104,9 @@
 <line x1="825.0" y1="360.0" x2="850.0" y2="360.0" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)" marker-start="url(#arr)"/>
 <line x1="970.0" y1="360.0" x2="1000.0" y2="360.0" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)" marker-start="url(#arr)"/>
 <rect x="285.0" y="343.0" width="340.1" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
-<text x="455.0" y="352.0" font-size="9" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">→ 0x01 estado da planta, 36 B a cada 10 ms (115 200 8N1, CRC-16)</text>
-<rect x="266.7" y="369.0" width="376.6" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
-<text x="455.0" y="378.0" font-size="9" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">← 0x81 comando a cada 10 ms · 0x82 / 0x83 / 0x84 diagnóstico a cada 1 s</text>
+<text x="455.0" y="352.0" font-size="9" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">→ 0x01 estado da planta, 36 B a cada 10 ms (230 400 8N1, CRC-16)</text>
+<rect x="285.0" y="369.0" width="340.1" height="13.2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="455.0" y="378.0" font-size="9" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">← 0x81 comando a cada 10 ms · 0x82–0x86, 0x89: uma a cada 200 ms</text>
 <rect x="410.1" y="391.5" width="89.8" height="12.6" fill="#ffffff" fill-opacity="0.92"/>
 <text x="455.0" y="400.0" font-size="8.5" font-weight="normal" font-style="italic" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">USB (ST-LINK VCP)</text>
 <line x1="825.0" y1="282.0" x2="850.0" y2="282.0" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
@@ -118,7 +118,7 @@
 <line x1="910.0" y1="444.0" x2="910.0" y2="460.0" stroke="#334155" stroke-width="1.2"/>
 <line x1="910.0" y1="468.0" x2="910.0" y2="500.0" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
 <rect x="820.0" y="500.0" width="180.0" height="44.0" rx="2" fill="#f3f4f6" stroke="#334155" stroke-width="1.2"/>
-<text x="910.0" y="514.0" font-size="10" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">analisador : Analisador lógico</text>
+<text x="910.0" y="514.0" font-size="10" font-weight="bold" font-style="normal" fill="#1f2933" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">osc : Osciloscópio 6074BE</text>
 <rect x="913.0" y="477.5" width="168.7" height="12.6" fill="#ffffff" fill-opacity="0.92"/>
 <text x="916.0" y="486.0" font-size="8.5" font-weight="normal" font-style="normal" fill="#1f2933" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">PB10 ISR · PB5 controle · PA8 e2e</text>
 <text x="24.0" y="560.0" font-size="9" font-weight="normal" font-style="italic" fill="#52606d" text-anchor="start" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">Portas: quadrados nas bordas. Setas duplas = fluxo nos dois sentidos. Os PGNs e mensagens HIL são os itemFlows de cada conector.</text></svg>

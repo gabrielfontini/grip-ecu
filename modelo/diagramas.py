@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gera os diagramas SysML/UML do M1 em modelo/svg/ (só biblioteca padrão).
+"""Gera os diagramas SysML/UML (M1, atualizados no M3) em modelo/svg/ (só biblioteca padrão).
 
     python3 modelo/diagramas.py
 
@@ -84,13 +84,13 @@ def bdd() -> Svg:
          [("parts", ["planta : PlantaVeicular", "painel : PainelWeb", "can0 : SocketCAN"]),
           ("values", ["Python 3 · passo de 10 ms"])]),
         (240, 190, "C3CAN", FILL["hw"],
-         [("parts", ["mcu : ESP32-C3 (TWAI)", "xcvr : MCP2551"]),
+         [("parts", ["mcu : ESP32-C3 (TWAI)", "xcvr : SN65HVD251 (5 V)"]),
           ("values", ["SLCAN, S6 = 500 kbit/s"])]),
         (450, 170, "BarramentoCAN", FILL["hw"],
          [("values", ["500 kbit/s · J1939 29 bits", "2 × 120 Ω (≈ 60 Ω)"])]),
         (640, 170, "Transceiver", FILL["hw"],
-         [("parts", ["SN65HVD230 (3,3 V)"]),
-          ("values", ["CTX/CRX ↔ CANH/CANL"])]),
+         [("parts", ["SN65HVD251 (5 V)"]),
+          ("values", ["R → divisor 1k/2k → PA11", "D ← PA12 (3,3 V TTL)"])]),
         (830, 270, "NUCLEO-G431RB", FILL["hw"],
          [("parts", ["mcu : STM32G431RB · 170 MHz", "fdcan1 : FDCAN1 (PA12/PA11)",
                      "lpuart1 : LPUART1 → VCP", "tim2 : TIM2 1 MHz (timestamps)",
@@ -120,8 +120,8 @@ def bdd() -> Svg:
         ("J1939Codec", ["DecodeHrw / Ebc2", "DecodeEec1", "EncodeTsc1",
                         "EncodeTractionStatus"]),
         ("TractionControl", ["Init(config)", "Step(in, dt, out)", "12 % / 8 % + PI"]),
-        ("HilProtocol", ["ParseByte (estados)", "Crc16 CCITT", "Make* mensagens"]),
-        ("EcuDiag", ["RecordRelease (jitter)", "RecordExecution (DWT)", "NowUs (TIM2)"]),
+        ("HilProtocol", ["ParseByte (estados)", "Crc16 CCITT", "contadores CRC/cabeç."]),
+        ("EcuDiag", ["RecordRelease (jitter)", "RecordExecution (DWT)", "IsrExit (DWT, M3)"]),
         ("TractionEcu", ["Create: tarefas e", "objetos do núcleo", "Panic(reason)"]),
     ]
     s.line(485, 442, 485, 466, start="dia")
@@ -161,7 +161,7 @@ def ibd() -> Svg:
     s.block(262, 180, 120, 60, "c3can :\nC3CAN", stereo="", fill=FILL["hw"], name_size=10.5)
     s.block(420, 170, 80, 80, "bus :\nBarramento\nCAN", stereo="", fill=FILL["hw"],
             name_size=10)
-    s.block(540, 180, 110, 60, "xcvr :\nSN65HVD230", stereo="", fill=FILL["hw"],
+    s.block(540, 180, 110, 60, "xcvr :\nSN65HVD251", stereo="", fill=FILL["hw"],
             name_size=10.5)
 
     # NUCLEO
@@ -208,8 +208,8 @@ def ibd() -> Svg:
     s.line(694, 360, 710, 360)
     s.line(825, 360, 850, 360, end="arr", start="arr")
     s.line(970, 360, 1000, 360, end="arr", start="arr")
-    s.label(455, 352, "→ 0x01 estado da planta, 36 B a cada 10 ms (115 200 8N1, CRC-16)", size=9)
-    s.label(455, 378, "← 0x81 comando a cada 10 ms · 0x82 / 0x83 / 0x84 diagnóstico a cada 1 s",
+    s.label(455, 352, "→ 0x01 estado da planta, 36 B a cada 10 ms (230 400 8N1, CRC-16)", size=9)
+    s.label(455, 378, "← 0x81 comando a cada 10 ms · 0x82–0x86, 0x89: uma a cada 200 ms",
             size=9)
     s.label(455, 400, "USB (ST-LINK VCP)", size=8.5, italic=True)
 
@@ -221,7 +221,7 @@ def ibd() -> Svg:
     s.port(910, 464)
     s.line(910, 444, 910, 460)
     s.line(910, 468, 910, 500, end="arr")
-    s.block(820, 500, 180, 44, "analisador : Analisador lógico", stereo="", fill=FILL["obj"],
+    s.block(820, 500, 180, 44, "osc : Osciloscópio 6074BE", stereo="", fill=FILL["obj"],
             name_size=10)
     s.label(916, 486, "PB10 ISR · PB5 controle · PA8 e2e", size=8.5, anchor="start")
     s.text(24, 560, "Portas: quadrados nas bordas. Setas duplas = fluxo nos dois sentidos. "
@@ -369,34 +369,48 @@ def stm_safety() -> Svg:
 # 6. Máquina de estados — parser HIL (tHilRx)
 # --------------------------------------------------------------------------- #
 def stm_hilrx() -> Svg:
-    s = Svg(1120, 270, "stm tHilRx parser")
-    s.frame("stm", "tHilRx · HilProtocol_ParseByte")
+    s = Svg(1120, 400, "stm tHilRx")
+    s.frame("stm", "tHilRx · periódica 10 ms (M3) · HilProtocol_ParseByte")
+    # nível da tarefa
+    s.initial(30, 74)
+    s.line(36, 74, 58, 74, end="arr")
+    s.state(60, 50, 250, 48, "Bloqueada", acts=["vTaskDelayUntil(10 ms)"])
+    s.state(420, 50, 330, 48, "Esvaziando", acts=["xStreamBufferReceive(…, 0) até vazio ou 512 B"])
+    s.line(310, 74, 418, 74, end="arr")
+    s.label(364, 66, "[tick de liberação]", size=9)
+    s.path([(750, 66), (800, 66), (800, 40), (370, 40), (370, 58), (312, 58)], end="arr")
+    s.label(585, 36, "[stream vazio ∨ 512 B] / RecordExecution", size=9)
+    s.path([(585, 98), (585, 128)], end="arr")
+    s.label(700, 116, "cada byte → parser (abaixo)", size=9)
+    s.note(830, 44, 270, 58,
+           "M2: bloqueava no stream com nível de\ndisparo 1 B → ~3 400 ativações/s.\n"
+           "M3: T = 10 ms exato; buffer de 512 B cobre\nT + R ≤ 20 ms (461 B a 230 400 bit/s).")
+    # parser (subestados)
+    s.rect(20, 132, 1080, 248, fill="#ffffff", rx=8, dash="5,4")
+    s.text(32, 150, "Parser (estado mantido entre ativações)", size=10, weight="bold")
     names = ["SOF_1", "SOF_2", "HEADER", "PAYLOAD", "CRC_0", "CRC_1"]
     xs = [40, 205, 370, 590, 760, 930]
+    y = 206
     for x, n in zip(xs, names):
-        s.state(x, 96, 120, 46, n)
-    s.initial(20, 119)
-    s.line(26, 119, 38, 119, end="arr")
+        s.state(x, y, 120, 46, n)
+    s.initial(30, y + 23)
+    s.line(34, y + 23, 38, y + 23, end="arr")
     labels = ["[b = 0xA5]", "[b = 0x5A]", "[4 B: ver = 1,\nlen 1..64]", "[len bytes]",
               "[1 byte]"]
     for i, lab in enumerate(labels):
         x1, x2 = xs[i] + 120, xs[i + 1]
-        s.line(x1, 119, x2, 119, end="arr")
-        s.label((x1 + x2) / 2, 112 - (6 if "\n" in lab else 0), lab, size=9)
-    # bypass len = 0
-    s.path([(430, 96), (430, 62), (820, 62), (820, 96)], end="arr")
-    s.label(625, 58, "[len = 0]", size=9)
-    # SOF_2 → SOF_1
-    s.path([(265, 142), (265, 166), (100, 166), (100, 142)], end="arr")
-    s.label(185, 180, "[outro byte]", size=9)
-    # HEADER inválido
-    s.path([(430, 142), (430, 196), (80, 196), (80, 142)], end="arr")
-    s.label(260, 210, "[ver ≠ 1 ∨ len > 64]", size=9)
-    # CRC_1 → SOF_1
-    s.path([(990, 142), (990, 232), (60, 232), (60, 142)], end="arr")
-    s.label(560, 228, "[CRC ok] / xQueueSend(hil_plant_queue)   ·   [CRC erro] / crc_errors++",
-            size=9)
-    s.text(1100, 258, "um byte por transição; tHilRx lê do hil_rx_stream (preenchido pela ISR LPUART1)",
+        s.line(x1, y + 23, x2, y + 23, end="arr")
+        s.label((x1 + x2) / 2, y + 16 - (6 if "\n" in lab else 0), lab, size=9)
+    s.path([(430, y), (430, 172), (820, 172), (820, y)], end="arr")
+    s.label(625, 168, "[len = 0]", size=9)
+    s.path([(265, y + 46), (265, y + 70), (100, y + 70), (100, y + 46)], end="arr")
+    s.label(185, y + 84, "[outro byte]", size=9)
+    s.path([(430, y + 46), (430, y + 100), (80, y + 100), (80, y + 46)], end="arr")
+    s.label(260, y + 114, "[ver ≠ 1 ∨ len > 64] / header_errors++", size=9)
+    s.path([(990, y + 46), (990, y + 136), (60, y + 136), (60, y + 46)], end="arr")
+    s.label(560, y + 132, "[CRC ok] / frames_ok++, xQueueSend(hil_plant_queue)   ·   "
+            "[CRC erro] / crc_errors++", size=9)
+    s.text(1100, 392, "contadores do parser saem na mensagem 0x89 (E6: lixo injetado na VCP)",
            anchor="end", size=9, color=MUTED, italic=True)
     return s
 
@@ -462,7 +476,7 @@ def seq_main() -> Svg:
     q.act("tx", y_tx - 8, y_out + 4)
     q.bracket(1250, y_tx - 8, y_out, "RT3: T = 10 ms")
     s.text(24, 810, "Setas abertas = assíncronas (fila, notificação, barramento); cheias = chamada. "
-           "PA8 (TRACE_E2E) sobe na ISR e desce no fim do controle: latência fim a fim no analisador.",
+           "PA8 (TRACE_E2E) sobe na ISR e desce no fim do controle: latência fim a fim no osciloscópio.",
            size=9, color=MUTED, italic=True)
     return s
 
