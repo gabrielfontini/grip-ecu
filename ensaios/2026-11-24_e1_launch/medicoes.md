@@ -26,11 +26,12 @@ Firmware `m1-7-g60a05ef` · ligação `can` · cenário `launch` · 60.0 s · ot
 - perdas na fila CAN RX: **0**
 - mensagens HIL descartadas: **0**
 - B1: ISR → tSafety, máx [µs]: **0**
-- comandos da ECU vistos pela planta: 6011, atrasados > 15 ms: 0, maior intervalo 11,7 ms
+- comandos da ECU vistos pela planta: 6011, atrasados > 15 ms: 0, maior intervalo 11,7 ms, timeouts > 100 ms: 0
+- quadros ECU→PC descartados pelo parser do PC: CRC 0, comprimento 1
 
 ## Malha fechada
 
-3 intervenções; menor duração 190,0 ms (retenção mínima 150 ms); maior idade do comando 7,9 ms.
+3 intervenções; menor duração 190,0 ms (retenção mínima 150 ms); maior idade do comando 7,9 ms (amostrada a 100 Hz logo após a planta ler o CAN).
 
 ## RTA com C medido × 1,20 e B medido
 

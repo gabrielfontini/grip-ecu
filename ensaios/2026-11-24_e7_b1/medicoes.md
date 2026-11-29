@@ -26,11 +26,12 @@ Firmware `m1-14-ga5582e4` · ligação `can` · cenário `launch` · 90.0 s · o
 - perdas na fila CAN RX: **0**
 - mensagens HIL descartadas: **0**
 - B1: ISR → tSafety, máx [µs]: **19**
-- comandos da ECU vistos pela planta: 9006, atrasados > 15 ms: 0, maior intervalo 14,0 ms
+- comandos da ECU vistos pela planta: 9006, atrasados > 15 ms: 0, maior intervalo 14,0 ms, timeouts > 100 ms: 0
+- quadros ECU→PC descartados pelo parser do PC: CRC 1, comprimento 0
 
 ## Malha fechada
 
-8 intervenções; menor duração 180,0 ms (retenção mínima 150 ms); maior idade do comando 12,9 ms.
+8 intervenções; menor duração 180,0 ms (retenção mínima 150 ms); maior idade do comando 12,9 ms (amostrada a 100 Hz logo após a planta ler o CAN).
 
 ## RTA com C medido × 1,20 e B medido
 

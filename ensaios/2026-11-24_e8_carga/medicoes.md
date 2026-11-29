@@ -26,11 +26,22 @@ Firmware `m1-10-g1d87e38` · ligação `can` · cenário `split_mu` · 300.0 s �
 - perdas na fila CAN RX: **0**
 - mensagens HIL descartadas: **0**
 - B1: ISR → tSafety, máx [µs]: **0**
-- comandos da ECU vistos pela planta: 30001, atrasados > 15 ms: 0, maior intervalo 13,2 ms
+- comandos da ECU vistos pela planta: 30001, atrasados > 15 ms: 0, maior intervalo 13,2 ms, timeouts > 100 ms: 0
+- quadros ECU→PC descartados pelo parser do PC: CRC 1, comprimento 0
 
 ## Malha fechada
 
-77 intervenções; menor duração 180,0 ms (retenção mínima 150 ms); maior idade do comando 10,7 ms.
+77 intervenções; menor duração 180,0 ms (retenção mínima 150 ms); maior idade do comando 10,7 ms (amostrada a 100 Hz logo após a planta ler o CAN).
+
+## Superaquecimentos do pneu (2 s antes de cada um)
+
+| t [s] | v [km/h] | pneu [°C] | timeout da ECU antes | maior idade do comando [ms] | baixo μ antes | TC ativo [%] | slip máx [%] |
+|---:|---:|---:|---|---:|---|---:|---:|
+| 45,43 | 203,1 | 140,1 | não | 6,1 | sim | 98,5 | 59,4 |
+| 73,94 | 153,4 | 140,0 | não | 7,9 | não | 98,5 | 36,7 |
+| 158,78 | 156,3 | 140,0 | não | 4,3 | sim | 98,5 | 35,8 |
+| 243,90 | 164,1 | 140,1 | não | 0,6 | não | 99,0 | 33,0 |
+| 297,42 | 183,1 | 140,1 | não | 8,4 | sim | 98,5 | 35,4 |
 
 ## RTA com C medido × 1,20 e B medido
 

@@ -26,11 +26,12 @@ Firmware `m1-7-g60a05ef-dirty` · ligação `can` · cenário `wet_exit` · 60.0
 - perdas na fila CAN RX: **0**
 - mensagens HIL descartadas: **0**
 - B1: ISR → tSafety, máx [µs]: **0**
-- comandos da ECU vistos pela planta: 6011, atrasados > 15 ms: 0, maior intervalo 12,9 ms
+- comandos da ECU vistos pela planta: 6011, atrasados > 15 ms: 0, maior intervalo 12,9 ms, timeouts > 100 ms: 0
+- quadros ECU→PC descartados pelo parser do PC: CRC 1, comprimento 0
 
 ## Malha fechada
 
-16 intervenções; menor duração 420,0 ms (retenção mínima 150 ms); maior idade do comando 10,9 ms.
+16 intervenções; menor duração 420,0 ms (retenção mínima 150 ms); maior idade do comando 10,9 ms (amostrada a 100 Hz logo após a planta ler o CAN).
 
 ## RTA com C medido × 1,20 e B medido
 

@@ -1,0 +1,134 @@
+{
+ "rows": [
+  {
+   "name": "ISR SysTick + TIM6 (tick 1 kHz)",
+   "R_final_ms": "0.005",
+   "escalonavel": "",
+   "folga_ms": "",
+   "R_medido_ms": "",
+   "confere": ""
+  },
+  {
+   "name": "ISR FDCAN1_IT0 RX + TX completo",
+   "R_final_ms": "0.019",
+   "escalonavel": "",
+   "folga_ms": "",
+   "R_medido_ms": "",
+   "confere": ""
+  },
+  {
+   "name": "ISR FDCAN1_IT1 erro/bus-off",
+   "R_final_ms": "0.022",
+   "escalonavel": "",
+   "folga_ms": "",
+   "R_medido_ms": "",
+   "confere": ""
+  },
+  {
+   "name": "ISR EXTI15_10 (B1, rajada de bounce)",
+   "R_final_ms": "0.042",
+   "escalonavel": "",
+   "folga_ms": "",
+   "R_medido_ms": "",
+   "confere": ""
+  },
+  {
+   "name": "ISR LPUART1 RX + TX (por byte)",
+   "R_final_ms": "0.048",
+   "escalonavel": "",
+   "folga_ms": "",
+   "R_medido_ms": "",
+   "confere": ""
+  },
+  {
+   "name": "tCanRx",
+   "R_final_ms": "1.323",
+   "escalonavel": "SIM",
+   "folga_ms": "1.177",
+   "R_medido_ms": "0.55",
+   "confere": "ok"
+  },
+  {
+   "name": "tSafety",
+   "R_final_ms": "1.408",
+   "escalonavel": "SIM",
+   "folga_ms": "3.592",
+   "R_medido_ms": "0.121",
+   "confere": "ok"
+  },
+  {
+   "name": "tEstimator",
+   "R_final_ms": "1.492",
+   "escalonavel": "SIM",
+   "folga_ms": "3.508",
+   "R_medido_ms": "0.158",
+   "confere": "ok"
+  },
+  {
+   "name": "tTractionCtrl",
+   "R_final_ms": "1.63",
+   "escalonavel": "SIM",
+   "folga_ms": "3.37",
+   "R_medido_ms": "0.23",
+   "confere": "ok"
+  },
+  {
+   "name": "tCanTx",
+   "R_final_ms": "6.786",
+   "escalonavel": "SIM",
+   "folga_ms": "3.214",
+   "R_medido_ms": "0.272",
+   "confere": "ok"
+  },
+  {
+   "name": "tHilRx",
+   "R_final_ms": "1.814",
+   "escalonavel": "SIM",
+   "folga_ms": "8.186",
+   "R_medido_ms": "0.292",
+   "confere": "ok"
+  },
+  {
+   "name": "tHilCtrl",
+   "R_final_ms": "1.8854",
+   "escalonavel": "SIM",
+   "folga_ms": "8.1146",
+   "R_medido_ms": "0.603",
+   "confere": "ok"
+  },
+  {
+   "name": "tHilTx",
+   "R_final_ms": "7.9344",
+   "escalonavel": "SIM",
+   "folga_ms": "2.0656",
+   "R_medido_ms": "3.876",
+   "confere": "ok"
+  },
+  {
+   "name": "Tmr Svc",
+   "R_final_ms": "2.4164",
+   "escalonavel": "SIM",
+   "folga_ms": "17.5836",
+   "R_medido_ms": "",
+   "confere": ""
+  },
+  {
+   "name": "tDiagnostics",
+   "R_final_ms": "2.814",
+   "escalonavel": "SIM",
+   "folga_ms": "197.186",
+   "R_medido_ms": "2.257",
+   "confere": "ok"
+  }
+ ],
+ "resumo": {
+  "RESUMO": "",
+  "Nº de tarefas (n)": "15",
+  "Utilização total U = Σ C/T": "0.300593847926267",
+  "Limite de Liu & Layland n(2^(1/n) − 1)": "0.709411842309401",
+  "U ≤ limite LL? (suficiente só p/ RMS com D = T)": "Sim",
+  "U ≤ 1? (necessário)": "Sim",
+  "Todas escalonáveis pela RTA?": "SIM",
+  "Menor folga (D − R) [ms]": "1.177"
+ }
+}

@@ -210,6 +210,8 @@
   "hil_message_losses": 0,
   "hil_uart_dropped_bytes": 0,
   "hil_uart_tx_timeouts": 0,
+  "isr": null,
+  "pc_parse_errors": [],
   "plant": {
    "link": "can",
    "duration_s": 60.12,
@@ -516,6 +518,8 @@
   "samples": 6009
  },
  "scope": {},
+ "build": "-O0 (Makefile)",
+ "overheat": [],
  "rta": {
   "rows": [
    {
@@ -639,8 +643,67 @@
     "ok": true
    }
   ],
+  "isr_rows": [
+   {
+    "name": "SysTick (tick do FreeRTOS)",
+    "nvic": "15",
+    "T_us": 1000,
+    "C_us": 4,
+    "basis": "tick 1 kHz; xTaskIncrementTick + troca de contexto"
+   },
+   {
+    "name": "TIM6 (timebase da HAL)",
+    "nvic": "15",
+    "T_us": 1000,
+    "C_us": 1,
+    "basis": "HAL_IncTick a 1 kHz"
+   },
+   {
+    "name": "EXTI15_10 (B1/PC13)",
+    "nvic": "5",
+    "T_us": 100000,
+    "C_us": 20,
+    "basis": "2 µs por borda × rajada de até 10 bordas de bounce; acionamentos ≥ 100 ms"
+   },
+   {
+    "name": "FDCAN1_IT0 RX FIFO0",
+    "nvic": "6",
+    "T_us": 2500,
+    "C_us": 12,
+    "basis": "esvazia até 3 quadros (≈4 µs cada): timestamp, PA8, xQueueSendFromISR"
+   },
+   {
+    "name": "FDCAN1 TX completo",
+    "nvic": "6",
+    "T_us": 5000,
+    "C_us": 2,
+    "basis": "2 quadros a cada 10 ms (TSC1 + status); vTaskNotifyGiveFromISR"
+   },
+   {
+    "name": "FDCAN1_IT1 erro/bus-off",
+    "nvic": "7",
+    "T_us": 10000,
+    "C_us": 3,
+    "basis": "mudança de estado de erro; Tmin adotado 10 ms"
+   },
+   {
+    "name": "LPUART1 RX (1 byte)",
+    "nvic": "7",
+    "T_us": 43.4,
+    "C_us": 3,
+    "basis": "23040 B/s com a linha saturada (230 400 bit/s)"
+   },
+   {
+    "name": "LPUART1 TX (1 byte)",
+    "nvic": "7",
+    "T_us": 43.4,
+    "C_us": 3,
+    "basis": "23040 B/s com a linha saturada (230 400 bit/s)"
+   }
+  ],
   "margin": 1.2,
   "u_total": 0.23193384792626728,
+  "u_isr": 0.14894884792626728,
   "chain": {
    "parts": [
     [

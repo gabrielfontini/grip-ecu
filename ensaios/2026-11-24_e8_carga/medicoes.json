@@ -210,6 +210,8 @@
   "hil_message_losses": 0,
   "hil_uart_dropped_bytes": 0,
   "hil_uart_tx_timeouts": 0,
+  "isr": null,
+  "pc_parse_errors": [],
   "plant": {
    "link": "can",
    "duration_s": 300.03,
@@ -798,6 +800,59 @@
   "samples": 30001
  },
  "scope": {},
+ "build": "-O0 (Makefile)",
+ "overheat": [
+  {
+   "t_s": 45.43,
+   "speed_kph": 203.1,
+   "tyre_c": 140.1,
+   "ecu_timeout_before": false,
+   "cmd_age_max_before_ms": 6.1,
+   "low_mu_before": true,
+   "tc_active_pct_before": 98.5,
+   "slip_max_before_pct": 59.4
+  },
+  {
+   "t_s": 73.94,
+   "speed_kph": 153.4,
+   "tyre_c": 140.0,
+   "ecu_timeout_before": false,
+   "cmd_age_max_before_ms": 7.9,
+   "low_mu_before": false,
+   "tc_active_pct_before": 98.5,
+   "slip_max_before_pct": 36.7
+  },
+  {
+   "t_s": 158.78,
+   "speed_kph": 156.3,
+   "tyre_c": 140.0,
+   "ecu_timeout_before": false,
+   "cmd_age_max_before_ms": 4.3,
+   "low_mu_before": true,
+   "tc_active_pct_before": 98.5,
+   "slip_max_before_pct": 35.8
+  },
+  {
+   "t_s": 243.9,
+   "speed_kph": 164.1,
+   "tyre_c": 140.1,
+   "ecu_timeout_before": false,
+   "cmd_age_max_before_ms": 0.6,
+   "low_mu_before": false,
+   "tc_active_pct_before": 99.0,
+   "slip_max_before_pct": 33.0
+  },
+  {
+   "t_s": 297.42,
+   "speed_kph": 183.1,
+   "tyre_c": 140.1,
+   "ecu_timeout_before": false,
+   "cmd_age_max_before_ms": 8.4,
+   "low_mu_before": true,
+   "tc_active_pct_before": 98.5,
+   "slip_max_before_pct": 35.4
+  }
+ ],
  "rta": {
   "rows": [
    {
@@ -921,8 +976,67 @@
     "ok": true
    }
   ],
+  "isr_rows": [
+   {
+    "name": "SysTick (tick do FreeRTOS)",
+    "nvic": "15",
+    "T_us": 1000,
+    "C_us": 4,
+    "basis": "tick 1 kHz; xTaskIncrementTick + troca de contexto"
+   },
+   {
+    "name": "TIM6 (timebase da HAL)",
+    "nvic": "15",
+    "T_us": 1000,
+    "C_us": 1,
+    "basis": "HAL_IncTick a 1 kHz"
+   },
+   {
+    "name": "EXTI15_10 (B1/PC13)",
+    "nvic": "5",
+    "T_us": 100000,
+    "C_us": 20,
+    "basis": "2 µs por borda × rajada de até 10 bordas de bounce; acionamentos ≥ 100 ms"
+   },
+   {
+    "name": "FDCAN1_IT0 RX FIFO0",
+    "nvic": "6",
+    "T_us": 2500,
+    "C_us": 12,
+    "basis": "esvazia até 3 quadros (≈4 µs cada): timestamp, PA8, xQueueSendFromISR"
+   },
+   {
+    "name": "FDCAN1 TX completo",
+    "nvic": "6",
+    "T_us": 5000,
+    "C_us": 2,
+    "basis": "2 quadros a cada 10 ms (TSC1 + status); vTaskNotifyGiveFromISR"
+   },
+   {
+    "name": "FDCAN1_IT1 erro/bus-off",
+    "nvic": "7",
+    "T_us": 10000,
+    "C_us": 3,
+    "basis": "mudança de estado de erro; Tmin adotado 10 ms"
+   },
+   {
+    "name": "LPUART1 RX (1 byte)",
+    "nvic": "7",
+    "T_us": 43.4,
+    "C_us": 3,
+    "basis": "23040 B/s com a linha saturada (230 400 bit/s)"
+   },
+   {
+    "name": "LPUART1 TX (1 byte)",
+    "nvic": "7",
+    "T_us": 43.4,
+    "C_us": 3,
+    "basis": "23040 B/s com a linha saturada (230 400 bit/s)"
+   }
+  ],
   "margin": 1.2,
   "u_total": 0.3001938479262673,
+  "u_isr": 0.14894884792626728,
   "chain": {
    "parts": [
     [
