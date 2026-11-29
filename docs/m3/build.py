@@ -256,8 +256,9 @@ def build(cfg: dict, R: dict[str, dict], tmp: Path) -> None:
         "é por notificação com timeout, sem espera ocupada e nunca com o mutex tomado.",
         "**Mailboxes** (fila de 1 com `xQueueOverwrite`): controle → tCanTx/tHilCtrl, porque o consumidor só "
         "quer o comando mais recente e o produtor nunca deve bloquear.",
-        "**Stream buffer** `hil_rx_stream` (512 B): bytes da UART sem fronteira de mensagem; desde o M3 é "
-        "esvaziado pela tHilRx periódica, e 512 B cobrem T + R ≤ 20 ms a 230 400 bit/s.",
+        "**Anel de RX do HIL** (512 B, sem trava): bytes da UART sem fronteira de mensagem. Era um stream "
+        "buffer; como a tHilRx agora é periódica e ninguém precisa ser acordado por byte, a ISR só grava o "
+        "byte e avança o índice (um produtor, um consumidor). 512 B cobrem T + R ≤ 20 ms a 230 400 bit/s.",
         "**Notificações de tarefa**: B1 e erro do FDCAN → tSafety; TX completo → gatekeepers. Há um "
         "receptor conhecido, então é mais leve que um semáforo.",
         "**Event group** `ecu.events`: estado (TC ativo, retenção, inibição, dado vencido, bus-off) lido "
@@ -267,8 +268,10 @@ def build(cfg: dict, R: dict[str, dict], tmp: Path) -> None:
     w.sub("Interrupções")
     w.para("Toda ISR só carimba o instante (TIM2), move dados e notifica (API FromISR); o trabalho vai "
            "para tarefas. A ISR do FDCAN esvazia a FIFO de hardware para a fila; a do B1 notifica a "
-           "tSafety; a da LPUART move um byte para o stream buffer. Desde o M3 cada handler é medido pelo "
-           "DWT (Tabela III). As prioridades NVIC ficam em 5–7, todas ≥ "
+           "tSafety; a da LPUART é tratada direto nos registradores (byte para o anel, próximo byte no TDR, "
+           "notificação no fim), sem a HAL, que custava até ~27 µs por byte em -O0. Cada handler é medido "
+           "pelo DWT em tempo exclusivo, descontando as ISRs medidas que o interrompem (Tabela III). As "
+           "prioridades NVIC ficam em 5–7, todas ≥ "
            "`configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY`.")
     isr_rows = []
     for name, label in (("FDCAN1_IT0", "FDCAN1_IT0 (RX/TX)"), ("FDCAN1_IT1", "FDCAN1_IT1 (erro)"),
@@ -299,11 +302,12 @@ def build(cfg: dict, R: dict[str, dict], tmp: Path) -> None:
            "máximos somam dezenas de milhares de amostras por tarefa (Tabela IV, coluna n). Um WCET medido é "
            "uma estimativa por baixo, por isso a RTA usa C = 1,2 × máximo medido.")
     w.para("**Bloqueio.** Com herança de prioridade, cada job é bloqueado no máximo uma vez por seção "
-           "crítica de prioridade menor [7]. B = maior seção do `state_mutex` mantida por uma tarefa de "
-           "prioridade menor + maior trecho com o escalonador suspenso. O segundo termo vem de "
-           "`uxTaskGetSystemState` (run-time stats na tDiagnostics): enquanto o escalonador está suspenso "
-           "nenhuma troca de contexto acontece, então uma tarefa liberada nesse intervalo espera o trecho "
-           f"inteiro, como num bloqueio. Medido: {n(s8.get('scheduler_lock_max_us'))} µs, o termo dominante.")
+           "crítica de prioridade menor [7]: B = maior seção do `state_mutex` mantida por uma tarefa de "
+           "prioridade menor (DWT, mensagem 0x86). Até o M2 somava-se o trecho com o escalonador suspenso "
+           "pelo `uxTaskGetSystemState` das run-time stats (0,6–0,9 ms): uma tarefa liberada nesse intervalo "
+           "não roda até o resume, como num bloqueio por prioridade menor. No M3 as run-time stats usam "
+           "`vTaskGetInfo` por tarefa, que não suspende o escalonador, e esse termo vale "
+           f"{n(s8.get('scheduler_lock_max_us'))} µs.")
     w.para("**Autossuspensão.** A tCanTx e a tHilTx esperam o fim da transmissão: S entra no R delas e "
            "como jitter (J = S) para as tarefas de baixo, conforme o modelo de autossuspensão [13]:")
     w.para("R = C + B + S + Σₕ ⌈(R + Jₕ)/Tₕ⌉·Cₕ ,  h ∈ hp", align="center")
@@ -324,8 +328,9 @@ def build(cfg: dict, R: dict[str, dict], tmp: Path) -> None:
     w.columns(two_col, 1)
     u = (e8 or {}).get("rta", {})
     w.para(f"A utilização total com margem, ISRs incluídas, é {n((u.get('u_total') or 0) * 100)} %, dos quais "
-           f"{n((u.get('u_isr') or 0) * 100)} % são das ISRs. O maior termo é a LPUART1, modelada com a linha "
-           "saturada nos dois sentidos (uma IRQ a cada 43,4 µs), o que é muito pessimista. Como D ≠ T em "
+           f"{n((u.get('u_isr') or 0) * 100)} % são das ISRs. O maior termo é o RX da LPUART1, modelado com a "
+           "linha saturada (uma IRQ a cada 43,4 µs), porque o PC é externo; o TX segue o tráfego que a ECU gera "
+           "(uma 0x81 a cada 10 ms e um diagnóstico a cada 200 ms). Como D ≠ T em "
            "parte das tarefas, Liu & Layland [8] não se aplica e a RTA [6] decide. Todas as tarefas têm "
            "R analítico ≤ D e R medido ≤ R analítico. Os mesmos C, T, D e B lançados na planilha RTA "
            "oficial dão os mesmos R (Apêndice D). A planilha não modela J; com ele o `rta.py` dá R iguais "
@@ -403,10 +408,10 @@ def build(cfg: dict, R: dict[str, dict], tmp: Path) -> None:
            "impõe o slip durante o evento de baixo μ, então ele mede a reação da ECU, mas não a física fina do "
            "pneu. A planta roda no PC sem garantias de tempo real; por isso os tempos de prazo são medidos na "
            "placa e a planta só conta atrasos.")
-    w.para("**O que faria diferente.** Calcularia a CPU por tarefa com os contadores DWT que o firmware já "
-           "tem, sem `uxTaskGetSystemState`; isso tiraria ~0,9 ms do B de todas as tarefas. Faria a tHilRx "
-           "acordar por quadro (interrupção de linha ociosa) desde o início, com um T mínimo garantido pelo "
-           "protocolo, e conferiria o endereço de origem dos PGNs recebidos.")
+    w.para("**O que faria diferente.** Mediria as ISRs desde o M1: duas decisões só apareceram quando o C "
+           "delas foi medido (a HAL por byte na UART e o escalonador suspenso pelas run-time stats). "
+           "Conferiria o endereço de origem dos PGNs recebidos e usaria DMA na UART do HIL, que tiraria a "
+           "IRQ por byte da RTA.")
 
     # ---------------- VIII ---------------------------------------------------
     w.heading("VIII. Conclusão")
@@ -599,7 +604,7 @@ MATRIX = [
     ["R2 periodicidade", "stm (laços periódicos)", "vTaskDelayUntil nas periódicas; ecu_diag.c: EcuDiag_RecordRelease", "E8: J (0x83); jitter de PB5", "Atendido"],
     ["R3 ISR esporádica", "sd B1; stm tSafety", "BSP_PB_Callback → xTaskNotifyFromISR; EXTI15_10_IRQHandler", "E8/E7: latência (0x82), C da ISR (0x89)", "Atendido"],
     ["R4 sincronização", "sd cadeia, sd B1", "notificações; ecu.events", "relatório §IV", "Atendido"],
-    ["R5 filas", "bdd; sd cadeia", "can_rx_queue, hil_rx_stream, hil_plant/tx_queue; contadores", "E5, E6, E8: perdas = 0", "Atendido"],
+    ["R5 filas", "bdd; sd cadeia", "can_rx_queue, anel de RX do HIL, hil_plant/tx_queue; contadores", "E5, E6, E8: perdas = 0", "Atendido"],
     ["R6 mutex/gatekeeper", "sd cadeia", "state_lock/state_unlock; CanTxTask, HilTxTask", "E8: B medido na RTA (0x85/0x86)", "Atendido"],
     ["R7 timer", "stm tTractionCtrl", "tmSlipHold; SlipHoldTimerCallback", "E2/E8: menor intervenção", "Atendido"],
     ["R8 memória", "bdd (heap_4)", "FreeRTOSConfig.h; DiagnosticsTask: uxTaskGetStackHighWaterMark", "E8: HWM e heap (0x82)", "Atendido"],
@@ -623,10 +628,11 @@ FREERTOS = [
 ]
 
 FEEDBACK = [
-    ["tHilRx com T = 10 ms, mas ~3 400 ativações/s", "tHilRx periódica (vTaskDelayUntil 10 ms) esvaziando o stream; T exato na RTA; RTA e folga da tHilTx recalculadas", "traction_ecu.c: HilRxTask; §V"],
+    ["tHilRx com T = 10 ms, mas ~3 400 ativações/s", "tHilRx periódica (vTaskDelayUntil 10 ms) esvaziando o anel de RX; T exato na RTA; RTA e folga da tHilTx recalculadas", "traction_ecu.c: HilRxTask; §V"],
+    ["escalonador suspenso no B", "run-time stats com vTaskGetInfo (sem suspender); B só com a seção do mutex", "build_runtime_payload; §V"],
     ["E8 sem cangen nem B1 efetivos", "cangen com PGN do EBC2 de origem 0xFE (passa no filtro e chega à tCanRx) e B1 durante o E8 refeito; E5 com rajada no máximo", "§VI; ensaios/README.md"],
     ["5 superaquecimentos, 1 erro de CRC, idade 17,3 × 10,7 ms", "explicados em §VI; executor grava o instante de cada erro de parser e separa age_at_end_ms de age_max_ms", "§VI; medicoes.md"],
-    ["osciloscópio, C da ISR e -O2", "Hantek 6074BE em PB10/PB5/PA8 (tools/osc_medir.py); C de 5 ISRs pelo DWT (0x89); E8 em -O2", "§IV, §VI, §VII"],
+    ["osciloscópio, C da ISR e -O2", "C exclusivo de 5 ISRs pelo DWT (0x89); UART do HIL pelos registradores (27 → ~5 µs); Hantek 6074BE em PB10/PB5/PA8 (tools/osc_medir.py); E8 em -O2", "§IV, §VI, §VII"],
     ["rastreabilidade desatualizada", "matriz refeita (Apêndice A e docs/rastreabilidade.md), sem pendências", "Apêndice A"],
     ["commits concentrados", "trabalho do M3 em commits separados por assunto, de 29/11 a 01/12", "git log"],
     ["planilha RTA oficial", "mesmos C, T, D e B lançados e recalculados no LibreOffice", "Apêndice D"],

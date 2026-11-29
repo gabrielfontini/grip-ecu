@@ -1,0 +1,30 @@
+{
+ "name": "e8_carga",
+ "started": "2026-11-29T17:41:31",
+ "args": {
+  "name": "e8_carga",
+  "scenario": "split_mu",
+  "profile": "formula",
+  "duration": 300.0,
+  "throttle": null,
+  "slip_every": 5.0,
+  "can_interface": "can0",
+  "serial_port": "/dev/serial/by-id/usb-STMicroelectronics_STLINK-V3_004300323532510831333430-if02",
+  "actuator": "can",
+  "reset_ecu": true,
+  "cangen": "-g 2 -e -I 18FEBFFE -L 8 -D FFFFFFFFFFFFFFFF",
+  "cangen_from": 30.0,
+  "mute_can_every": 0.0,
+  "mute_can_for": 0.5,
+  "garbage_every": 0.0,
+  "garbage_bytes": 64,
+  "note": "M3 E8: split mu + baixo mu a cada 5 s + cangen 500 quadros/s (EBC2 SA 0xFE, passa no filtro) desde 30 s + B1 ~10 vezes",
+  "out": "/home/fonfon/Documents/EEL/8/Embedded2/projeto/ensaios"
+ },
+ "link": "can",
+ "git": {
+  "commit": "2815c1950dfaf42845b95022d1d97925c8131ee3",
+  "describe": "m2-21-g2815c19-dirty",
+  "dirty": true
+ }
+}
