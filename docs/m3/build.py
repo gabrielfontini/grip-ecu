@@ -323,7 +323,8 @@ def build(cfg: dict, R: dict[str, dict], tmp: Path) -> None:
              "R med.", "D − R an."], rows,
             [2.4, 1.7, 1.7, 1.3, 1.1, 1.1, 1.3, 1.1, 1.4, 1.4, 1.4],
             "Tempos em ms, analíticos × medidos (ensaio de carga, -O0). C = 1,2 × C máx. DWT; "
-            "B = maior seção crítica de prioridade menor + escalonador suspenso; S = autossuspensão.",
+            "B = maior seção crítica do mutex de prioridade menor; S = autossuspensão. O Tmr Svc é do kernel e "
+            "não tem R medido.",
             size=7.5, numeric=set(range(1, 11)))
     w.columns(two_col, 1)
     u = (e8 or {}).get("rta", {})
@@ -366,24 +367,43 @@ def build(cfg: dict, R: dict[str, dict], tmp: Path) -> None:
                  "CANH e CANL no osciloscópio (Hantek 6074BE), 500 kbit/s.")
     w.table(["Ensaio", "Como", "Resultado"], ensaio_rows(R), [1.3, 2.9, 3.7],
             "Ensaios do M3 (pastas em `ensaios/`).", size=7)
-    scope = (e8 or {}).get("scope") or {}
+    eo = R.get("E8_OSC")
+    scope = (eo or {}).get("scope") or {}
     ch = scope.get("canais", {})
     if ch:
         isr_osc = ch.get("PB10 ISR FDCAN RX", {})
         ctl_osc = ch.get("PB5 tTractionCtrl", {})
         e2e_osc = ch.get("PA8 fim a fim (ISR→controle)", {})
         per = scope.get("PB5 período", {})
-        w.para(f"**Osciloscópio.** Em {n(scope.get('quadros'))} quadros a {n(scope.get('taxa_amostragem_MSa_s'), 2)} MSa/s "
-               f"(resolução {n(scope.get('resolucao_us'), 2)} µs): PB10 máx {n(isr_osc.get('max_us'), 2)} µs "
-               f"(n = {n(isr_osc.get('n'))}), contra {n(isr(e8, 'FDCAN1_IT0').get('max_us'))} µs do DWT, que inclui "
-               f"o despacho da HAL; PB5 máx {n(ctl_osc.get('max_us'), 1)} µs; período de PB5 entre "
-               f"{n(per.get('min_us'), 1)} e {n(per.get('max_us'), 1)} µs (jitter ≤ {n(per.get('jitter_max_us'), 1)} µs); "
-               f"PA8 máx {n(e2e_osc.get('max_us') / 1000.0 if e2e_osc.get('max_us') else None, 2)} ms (HRW no FDCAN → "
-               "fim do controle, limitado pela espera da próxima liberação de 5 ms).")
-        osc_svg = (e8 or {}).get("path", Path()) / "osc_tracos.svg"
+        tc = task(eo, "tTractionCtrl")
+        so = eo["system"]
+        w.para(f"**Osciloscópio × medição na placa.** Num E8 de {n(eo['meta']['args']['duration'], 0)} s com a mesma "
+               f"carga ({eo['run']}), o osciloscópio capturou {n(scope.get('quadros'))} quadros de 13 ms a "
+               f"{n(scope.get('taxa_amostragem_MSa_s'), 2)} MSa/s e {n(scope.get('quadros_isr'))} quadros disparados em "
+               f"PB10 a {n(scope.get('taxa_isr_MSa_s'), 0)} MSa/s (Tabela VI, Fig. 4). O job da tTractionCtrl em PB5 "
+               f"(início → fim, com preempções) chegou a {n(ctl_osc.get('max_us'))} µs, contra {n(tc.get('span_max_us'))} µs "
+               f"do DWT; o jitter do período de 5 ms foi {n(per.get('jitter_max_us'))} µs nos dois. A ISR do FDCAN "
+               f"em PB10 (só o callback) deu {n(isr_osc.get('max_us'))} µs, contra {n(isr(eo, 'FDCAN1_IT0').get('max_us'))} µs "
+               "do DWT, que mede o handler inteiro com o despacho da HAL; a RTA usa o maior. PA8 sobe em qualquer "
+               "quadro com o PGN do HRW/EBC2 (inclusive a carga do `cangen`) e desce no fim do controle: máximo de "
+               f"{n((e2e_osc.get('max_us') or 0) / 1000.0, 2)} ms, limitado pela espera da próxima liberação de 5 ms, "
+               f"como o fim a fim do TIM2 ({n((so.get('e2e_isr_to_control_max_us') or 0) / 1000.0, 2)} ms).")
+        w.table(["Sinal", "n", "Osciloscópio máx.", "Placa (DWT/TIM2) máx."],
+                [["PB10 ISR FDCAN (µs)", n(isr_osc.get("n")), n(isr_osc.get("max_us")), n(isr(eo, "FDCAN1_IT0").get("max_us"))],
+                 ["PB5 job do controle (µs)", n(ctl_osc.get("n")), n(ctl_osc.get("max_us")), n(tc.get("span_max_us"))],
+                 ["PB5 jitter do período (µs)", n(per.get("n")), n(per.get("jitter_max_us")), n(tc.get("jitter_us"))],
+                 ["PA8 fim a fim (ms)", n(e2e_osc.get("n")), n((e2e_osc.get("max_us") or 0) / 1000.0, 2),
+                  n((so.get("e2e_isr_to_control_max_us") or 0) / 1000.0, 2)]],
+                [2.7, 1.2, 2.0, 2.0], "Conferência externa: osciloscópio × DWT/TIM2 no mesmo ensaio.",
+                size=7.5, numeric={1, 2, 3})
+        osc_svg = eo["path"] / "osc_periodo.svg"
         if osc_svg.exists():
-            w.figure(svg_png(osc_svg, tmp, 1800), COL_W, "Pinos de trace no osciloscópio: PB10 (ISR FDCAN), "
-                     "PB5 (tTractionCtrl) e PA8 (fim a fim).")
+            w.columns(two_col, 2)
+            w.figure(svg_png(osc_svg, tmp, 2200), PAGE_W * 0.85,
+                     "Pinos de trace no Hantek 6074BE durante o E8: PB10 sobe a cada quadro na ISR do FDCAN, "
+                     "PB5 é o job da tTractionCtrl a cada 5 ms e PA8 vai da chegada de um quadro de roda ao fim "
+                     "do controle.")
+            w.columns(two_col, 1)
     malha = R.get("E2")
     if malha:
         w.columns(two_col, 2)
@@ -411,10 +431,12 @@ def build(cfg: dict, R: dict[str, dict], tmp: Path) -> None:
     o2 = ""
     if e8o2:
         c0, c2 = task(e8, "tTractionCtrl").get("C_max_us"), task(e8o2, "tTractionCtrl").get("C_max_us")
-        o2 = (f" Em -O2 o C máximo da tTractionCtrl caiu de {n(c0)} para {n(c2)} µs e o trecho com o "
-              f"escalonador suspenso de {n(s8.get('scheduler_lock_max_us'))} para "
-              f"{n(e8o2['system'].get('scheduler_lock_max_us'))} µs; a RTA de -O0 é, portanto, conservadora "
-              "para um build otimizado, mas o C precisaria ser medido de novo nele.")
+        o2 = (f" Em -O2 (E8 com a mesma carga), o C máximo da tTractionCtrl caiu de {n(c0)} para {n(c2)} µs, "
+              f"a ISR da FDCAN de {n(isr(e8, 'FDCAN1_IT0').get('max_us'))} para "
+              f"{n(isr(e8o2, 'FDCAN1_IT0').get('max_us'))} µs, a CPU de {n(s8.get('cpu_load_max_pct'))} % para "
+              f"{n(e8o2['system'].get('cpu_load_max_pct'))} % e a utilização da RTA de "
+              f"{n((e8 or {}).get('rta', {}).get('u_total', 0) * 100)} % para {n(e8o2['rta']['u_total'] * 100)} %. "
+              "A RTA de -O0 é conservadora para um build otimizado, mas o C tem de ser medido no build entregue.")
     w.para("**Limitações e ameaças à validade.** O WCET medido é uma estimativa por baixo: cobre os caminhos "
            "exercitados nos ensaios, por isso a margem de 20 %. Os números são de -O0, o build entregue." + o2 +
            " A LPUART1 está modelada com a linha saturada, o que infla a interferência. O modelo da planta "
@@ -646,7 +668,7 @@ FEEDBACK = [
     ["escalonador suspenso no B", "run-time stats com vTaskGetInfo (sem suspender); B só com a seção do mutex", "build_runtime_payload; §V"],
     ["E8 sem cangen nem B1 efetivos", "cangen com PGN do EBC2 de origem 0xFE (passa no filtro e chega à tCanRx) e B1 durante o E8 refeito; E5 com rajada no máximo", "§VI; ensaios/README.md"],
     ["5 superaquecimentos, 1 erro de CRC, idade 17,3 × 10,7 ms", "explicados em §VI; executor grava o instante de cada erro de parser e separa age_at_end_ms de age_max_ms", "§VI; medicoes.md"],
-    ["osciloscópio, C da ISR e -O2", "C exclusivo de 5 ISRs pelo DWT (0x89); UART do HIL pelos registradores (27 → ~5 µs); Hantek 6074BE em PB10/PB5/PA8 (tools/osc_medir.py); E8 em -O2", "§IV, §VI, §VII"],
+    ["osciloscópio, C da ISR e -O2", "C exclusivo de 5 ISRs pelo DWT (0x89); UART do HIL pelos registradores (27 → ~5 µs); Hantek 6074BE em PB10/PB5/PA8 durante um E8 (tools/osc_medir.py), concordando com o DWT; E8 em -O2", "§IV, §VI, §VII"],
     ["rastreabilidade desatualizada", "matriz refeita (Apêndice A e docs/rastreabilidade.md), sem pendências", "Apêndice A"],
     ["commits concentrados", "trabalho do M3 em commits separados por assunto, de 29/11 a 01/12", "git log"],
     ["planilha RTA oficial", "mesmos C, T, D e B lançados e recalculados no LibreOffice", "Apêndice D"],

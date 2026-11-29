@@ -109,7 +109,8 @@ def svg_frame(f, path: Path, title: str) -> None:
     for k in range(11):
         ms = t[0] + (t[-1] - t[0]) * k / 10
         out.append(f'<line x1="{x(ms):.1f}" x2="{x(ms):.1f}" y1="28" y2="{H - 20}" stroke="#e2e8f0"/>')
-        out.append(f'<text x="{x(ms):.1f}" y="{H - 6}" text-anchor="middle" fill="#475569">{ms:.1f} ms</text>')
+        label = f"{ms:.1f}" if (t[-1] - t[0]) > 5 else f"{ms:.2f}"
+        out.append(f'<text x="{x(ms):.1f}" y="{H - 6}" text-anchor="middle" fill="#475569">{label} ms</text>')
     out.append("</svg>")
     path.write_text("\n".join(out), encoding="utf-8")
 
@@ -163,11 +164,15 @@ def main() -> None:
                 yield f
             acq.stop()
 
+    slow_best, slow_w = None, -1.0
     for f in frames(s, args.frames):
         triggered += 1
         fs = f.sample_rate
         for i, ch in ((1, 1), (2, 2)):
-            widths[i] += pulse_widths(f.volts(ch), fs)
+            w = pulse_widths(f.volts(ch), fs)
+            widths[i] += w
+            if i == 2 and w and max(w) > slow_w:
+                slow_w, slow_best = max(w), f
         rise, _ = edges(f.volts(1))
         periods += list(np.diff(rise) / fs)
     isr_frames = 0
@@ -196,6 +201,10 @@ def main() -> None:
     }
     out = args.run / f"osciloscopio{args.tag}.json"
     out.write_text(json.dumps(result, indent=1, ensure_ascii=False), encoding="utf-8")
+    if slow_best is not None:
+        svg_frame(slow_best, args.run / f"osc_periodo{args.tag}.svg",
+                  f"Quadro com o maior fim a fim em PA8 ({slow_w * 1e3:.2f} ms) — "
+                  f"{fs / 1e6:.2f} MSa/s, disparo na subida de PB5")
     if best is not None:
         svg_frame(best, args.run / f"osc_tracos{args.tag}.svg",
                   f"Quadro com a maior largura de PB10 ({best_w * 1e6:.2f} µs) — "

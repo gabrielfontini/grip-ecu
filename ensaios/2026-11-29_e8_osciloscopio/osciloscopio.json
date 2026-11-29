@@ -1,0 +1,41 @@
+{
+ "instrumento": "Hantek 6074BE (USB), tools/osc_medir.py",
+ "taxa_amostragem_MSa_s": 1.25,
+ "resolucao_us": 0.8,
+ "taxa_isr_MSa_s": 25.0,
+ "resolucao_isr_us": 0.04,
+ "quadros": 900,
+ "quadros_isr": 800,
+ "duracao_s": 82.4,
+ "janela_ms": 13.107,
+ "canais": {
+  "PB10 ISR FDCAN RX": {
+   "n": 869,
+   "max_us": 13.4,
+   "mean_us": 13.31,
+   "min_us": 12.52,
+   "p99_us": 13.4
+  },
+  "PB5 tTractionCtrl": {
+   "n": 2700,
+   "max_us": 124.0,
+   "mean_us": 36.32,
+   "min_us": 23.2,
+   "p99_us": 96.81
+  },
+  "PA8 fim a fim (ISR→controle)": {
+   "n": 1924,
+   "max_us": 5004.8,
+   "mean_us": 3841.77,
+   "min_us": 1326.4,
+   "p99_us": 4982.4
+  }
+ },
+ "PB5 período": {
+  "n": 1800,
+  "mean_us": 5000.23,
+  "min_us": 4916.0,
+  "max_us": 5072.8,
+  "jitter_max_us": 84.0
+ }
+}

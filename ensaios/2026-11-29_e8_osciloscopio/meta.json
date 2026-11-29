@@ -1,0 +1,30 @@
+{
+ "name": "e8_osciloscopio",
+ "started": "2026-11-29T18:08:16",
+ "args": {
+  "name": "e8_osciloscopio",
+  "scenario": "split_mu",
+  "profile": "formula",
+  "duration": 150.0,
+  "throttle": null,
+  "slip_every": 5.0,
+  "can_interface": "can0",
+  "serial_port": "/dev/serial/by-id/usb-STMicroelectronics_STLINK-V3_004300323532510831333430-if02",
+  "actuator": "can",
+  "reset_ecu": true,
+  "cangen": "-g 2 -e -I 18FEBFFE -L 8 -D FFFFFFFFFFFFFFFF",
+  "cangen_from": 10.0,
+  "mute_can_every": 0.0,
+  "mute_can_for": 0.5,
+  "garbage_every": 0.0,
+  "garbage_bytes": 64,
+  "note": "M3 E8 com o osciloscópio em PB10/PB5/PA8 (tools/osc_medir.py, pontas 1x), mesma carga do E8, 150 s",
+  "out": "/home/fonfon/Documents/EEL/8/Embedded2/projeto/ensaios"
+ },
+ "link": "can",
+ "git": {
+  "commit": "84220e77e87ec5ef8b029d1a31b4b0b7edb70a44",
+  "describe": "m2-23-g84220e7-dirty",
+  "dirty": true
+ }
+}

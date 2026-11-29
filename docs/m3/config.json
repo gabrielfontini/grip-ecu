@@ -12,7 +12,8 @@
   "E6": "ensaios/2026-11-29_e6_lixo_vcp",
   "E9": "ensaios/2026-11-29_e9_prazo_perdido",
   "E8_O2": "ensaios/2026-11-29_e8_carga_O2",
-  "E8_M2": "ensaios/2026-11-24_e8_carga"
+  "E8_M2": "ensaios/2026-11-24_e8_carga",
+  "E8_OSC": "ensaios/2026-11-29_e8_osciloscopio"
  },
  "declaracao_ia": "Usei o assistente Claude (Anthropic), pelo Claude Code, como apoio em: revisão do firmware; escrita da instrumentação de medição (ecu_diag.c, mensagens 0x85, 0x86 e 0x89); reescrita do driver da UART do HIL e da tHilRx periódica; executor de ensaios (run_ensaio.py) e injeção de falhas; scripts de análise (medicoes.py, rta.py, planilha_oficial.py, osc_medir.py); gerador deste documento a partir do modelo; e no diagnóstico da bancada (camada física CAN com osciloscópio e multímetro). A montagem, os ensaios, as medições e as decisões de projeto (tHilRx periódica, UART por registradores, run-time stats sem suspender o escalonador, troca de pinos do C3CAN) são minhas; conferi o código antes de cada commit e sei explicar cada trecho na arguição.",
  "camada_fisica": "ensaios/2026-11-29_e0_camada_fisica"
