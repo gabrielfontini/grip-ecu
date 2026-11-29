@@ -13,7 +13,7 @@ stream buffer ou notificação.
 | 8 | `tEstimator` | periódica | 5 ms | 5 ms | controle usa velocidade defasada | firm |
 | 7 | `tTractionCtrl` | periódica | 5 ms | 5 ms | slip cresce sem correção → patinação, pneu superaquece | hard |
 | 6 | `tCanTx` | periódica (gatekeeper CAN) | 10 ms | 10 ms | TSC1 atrasado; > 100 ms a planta perde o limite | hard |
-| 5 | `tHilRx` | esporádica (stream UART) | 10 ms³ | 10 ms | heartbeat/atrito da planta atrasados | soft |
+| 5 | `tHilRx` | periódica (esvazia o stream UART)³ | 10 ms | 10 ms | heartbeat/atrito da planta atrasados | soft |
 | 4 | `tHilCtrl` | periódica | 10 ms | 10 ms | supervisão HIL atrasada | soft |
 | 3 | `tHilTx` | esporádica (fila HIL) | 10 ms | 10 ms | telemetria atrasada/descartada (contada) | soft |
 | 2 | `Tmr Svc` | timer do FreeRTOS (xTimerReset a cada 5 ms na intervenção) | 5 ms | 20 ms⁵ | retenção de 150 ms termina alguns ms depois (lado seguro) | soft |
@@ -23,10 +23,21 @@ stream buffer ou notificação.
 cobre rajadas de até 8 frames em 20 ms.
 ² Período do timeout de supervisão; o prazo de 5 ms vale para a reação ao
 evento (B1 ou bus-off), que é o requisito esporádico de prazo curto.
-³ Um quadro de planta a cada 10 ms.
+³ M3 (feedback do M2): até o M2 a tHilRx bloqueava no stream buffer com nível
+de disparo de 1 byte e acordava a cada byte (~3 400 ativações/s no E8 do M2),
+enquanto a RTA usava T = 10 ms. Agora ela é periódica com `vTaskDelayUntil`
+(10 ms, mesmo tick da tHilCtrl e prioridade maior, então o quadro da planta já
+está na `hil_plant_queue` quando a tHilCtrl roda) e esvazia o stream a cada
+ativação, até 512 B. O T da RTA passa a ser exato e o C cobre todos os bytes
+acumulados em 10 ms (≤ 231 B com a linha saturada, ~36 B no uso normal). O
+stream de 512 B cobre o maior intervalo entre duas leituras, T + R ≤ 20 ms
+(461 B a 230 400 bit/s). Custo: um quadro da planta espera até 10 ms para ser
+lido. É aceitável porque a tarefa é soft e, no caminho CAN, as rodas chegam
+pelo CAN; no plano B (`WHEEL_SRC=hil`) isso entra na latência fim a fim.
 ⁴ M2: era 1000 ms com as três mensagens de diagnóstico juntas; agora envia uma
-mensagem por ativação (0x82–0x86 em rodízio), cada uma a 1 Hz, para limitar o
-tempo de linha à frente da 0x81 na tHilTx.
+mensagem por ativação, para limitar o tempo de linha à frente da 0x81 na
+tHilTx. M3: o rodízio tem 6 mensagens (0x82–0x86 e 0x89, C das ISRs), cada uma
+a cada 1,2 s.
 ⁵ M2 (feedback do M1): o M1 usava D = 5 ms com prioridade 2, abaixo de tarefas
 com D = 10 ms, o que contradiz o DM. O único efeito de atrasar o Tmr Svc é
 o callback do `tmSlipHold` limpar `SLIP_HOLD` mais tarde, ou seja, a retenção de
@@ -55,7 +66,7 @@ scheduler está rodando e se autodestrói; não é tarefa nominal.
 | `state_mutex` | mutex (herança de prioridade) | tCanRx, tEstimator, tTractionCtrl, tSafety, tHilCtrl | estado do veículo compartilhado; seções só copiam estruturas |
 | `can_rx_queue` | fila 32 × `EcuCanFrame` | ISR FDCAN → tCanRx | desacopla ISR curta da decodificação J1939 |
 | `control_mailbox`, `hil_control_mailbox` | fila de 1 com `xQueueOverwrite` | tTractionCtrl → tCanTx / tHilCtrl | consumidor só precisa do comando mais recente |
-| `hil_rx_stream` | stream buffer 256 B | ISR UART → tHilRx | bytes sem fronteira de mensagem; parser ressíncrono |
+| `hil_rx_stream` | stream buffer 512 B | ISR UART → tHilRx (esvaziado a cada 10 ms) | bytes sem fronteira de mensagem; parser ressíncrono; 512 B cobrem T + R ≤ 20 ms a 230 400 bit/s |
 | `hil_plant_queue`, `hil_tx_queue` | filas 4 e 8 | tHilRx → tHilCtrl; várias → tHilTx | descarta o mais antigo e conta a perda |
 | `ecu.events` | event group | todas | estado do sistema lido por várias tarefas sem fila (TC ativo, dados vencidos, bus-off, inibição) |
 | notificações de tarefa | `xTaskNotifyFromISR` / `vTaskNotifyGiveFromISR` | B1 e erro FDCAN → tSafety; TX completo → tCanTx/tHilTx | mais leve que semáforo binário quando há um único receptor conhecido |
@@ -65,6 +76,10 @@ Transmissões nunca acontecem com o mutex tomado. FDCAN e UART esperam a
 conclusão por notificação com timeout, sem espera ocupada.
 
 ## ISRs
+
+Desde o M3 cada handler é medido pelo DWT da entrada à saída
+(`EcuDiag_IsrExit`, mensagem 0x89); os valores medidos entram na RTA no lugar
+das estimativas do M1 (tabela em `ensaios/<E8>/medicoes.md`).
 
 | ISR | Prioridade NVIC | Trabalho na ISR | Trabalho adiado |
 |---|---:|---|---|

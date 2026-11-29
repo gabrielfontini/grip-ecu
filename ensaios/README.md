@@ -4,6 +4,72 @@ Guarde aqui logs CAN, CSV da planta, capturas do analisador lógico e fotos.
 Cada evidência deve registrar: versão/commit do firmware, cenário, carga,
 duração, taxas CAN/HIL e o critério objetivo de aprovação.
 
+## M3 — roteiro de bancada (entrega final)
+
+Mesmo executor (`planta/run_ensaio.py`), firmware do M3 (tHilRx periódica,
+ISRs medidas pela 0x89). Todos pelo caminho CAN, com reset da ECU antes de
+cada ensaio. O `cangen` usa o PGN do EBC2 (0xFEBF) com origem 0xFE e dados
+"não disponível" (0xFF…): o quadro **passa pelo filtro do FDCAN**, gera ISR,
+ocupa a fila e a tCanRx, e é descartado no decodificador. No M2 o `cangen`
+usava 0x18FFAA00, rejeitado pelo filtro de hardware; por isso a ECU via só os
+110 quadros/s nominais.
+
+```bash
+make firmware flash && ./tools/c3can_up.sh && python3 tools/can_smoke_check.py
+cd planta
+CARGA="-g 2 -I 18FEBFFE -L 8 -D FFFFFFFFFFFFFFFF"      # 500 quadros/s extras
+
+# E1 e E2 — sem slip e degrau de baixo μ (60 s cada)
+python3 run_ensaio.py --name e1_launch --scenario launch --throttle 40 --duration 60 \
+    --can-interface can0 --serial-port auto --reset-ecu
+python3 run_ensaio.py --name e2_baixo_mu --scenario wet_exit --slip-every 6 --duration 60 \
+    --can-interface can0 --serial-port auto --reset-ecu
+
+# E8 — carga combinada: split μ + baixo μ a cada 5 s + cangen 500/s desde 30 s
+#      + B1 apertado ~10 vezes; osciloscópio em paralelo (outro terminal)
+python3 run_ensaio.py --name e8_carga --scenario split_mu --slip-every 5 --duration 300 \
+    --cangen "$CARGA" --cangen-from 30 --can-interface can0 --serial-port auto --reset-ecu
+~/Documents/Projects/hantek/.venv/bin/python ../tools/osc_medir.py \
+    ../ensaios/<data>_e8_carga --frames 3000 --probe 10
+
+# E3 — sensor mudo: a planta para HRW/EEC1/EBC2 por 0,5 s a cada 5 s
+python3 run_ensaio.py --name e3_sensor_mudo --scenario wet_exit --duration 60 \
+    --mute-can-every 5 --mute-can-for 0.5 --can-interface can0 --serial-port auto --reset-ecu
+# E4 — bus-off: encostar CANH em CANL por ~1 s, 3 vezes, durante o ensaio
+python3 run_ensaio.py --name e4_bus_off --scenario launch --throttle 40 --duration 60 \
+    --can-interface can0 --serial-port auto --reset-ecu
+# E5 — rajada: cangen no máximo que o C3CAN aguenta (-g 0) por 30 s
+python3 run_ensaio.py --name e5_rajada_can --scenario wet_exit --slip-every 6 --duration 60 \
+    --cangen "-g 0 -I 18FEBFFE -L 8 -D FFFFFFFFFFFFFFFF -p 10" --cangen-from 15 \
+    --can-interface can0 --serial-port auto --reset-ecu
+# E6 — lixo na VCP: 64 B aleatórios + quadro com CRC errado + cabeçalho inválido a cada 2 s
+python3 run_ensaio.py --name e6_lixo_vcp --scenario wet_exit --slip-every 6 --duration 60 \
+    --garbage-every 2 --can-interface can0 --serial-port auto --reset-ecu
+
+# E9 — prazo perdido proposital (tTractionCtrl prende a CPU 120 ms a cada 2 s)
+cd .. && make -C firmware/traction_ecu TEST=overrun flash && cd planta
+python3 run_ensaio.py --name e9_prazo_perdido --scenario split_mu --slip-every 5 --duration 60 \
+    --can-interface can0 --serial-port auto --reset-ecu
+
+# E8 em -O2 (mesma carga, 120 s) + osciloscópio
+cd .. && make -C firmware/traction_ecu OPT=-O2 flash && cd planta
+python3 run_ensaio.py --name e8_carga_O2 --scenario split_mu --slip-every 5 --duration 120 \
+    --cangen "$CARGA" --cangen-from 10 --can-interface can0 --serial-port auto --reset-ecu
+
+# volta ao firmware normal e gera tudo
+cd .. && make firmware flash
+python3 analise/medicoes.py ensaios/<data>_*
+python3 analise/planilha_oficial.py ensaios/<data>_e8_carga
+make m3
+```
+
+Critérios: E3 — TSC1 com limite 0 % em ≤ 50 + 20 + 10 ms depois do último
+HRW; E4 — `bus_off_events` = `bus_off_recoveries`, TEC/REC voltam a 0, torque
+0 % durante o bus-off; E5 — `can_rx_losses` = 0 (ou explicado pela taxa);
+E6 — `hil_rx_crc_errors` e `hil_rx_header_errors` sobem e a planta continua
+sendo lida (`hil_rx_frames_ok` cresce, sem timeout da 0x81); E9 — prazos de 5 ms
+perdidos > 0, TSC1 atrasados e timeouts na planta, flag `FLAG_ECU_TIMEOUT`.
+
 ## M2 — roteiro de bancada
 
 Cada ensaio vira uma pasta `ensaios/<data>_<nome>/` gerada por
