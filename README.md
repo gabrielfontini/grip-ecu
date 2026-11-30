@@ -176,6 +176,8 @@ selecione `firmware/traction_ecu` (e, se quiser, `firmware/can_smoke_test`).
 
 ## Entrega final (M3)
 
+Vídeo do M3 (demonstração final): https://www.youtube.com/watch?v=EkHBO0_eMU0
+
 - Relatório: `docs/M3_Relatorio_Final.pdf` (modelo de artigo do professor),
   gerado por `make m3` a partir dos ensaios de `docs/m3/config.json`
   (`pip install -r docs/m3/requirements.txt`: python-docx, cairosvg, openpyxl;
